@@ -54,7 +54,7 @@ CI runs these, and all must pass:
 ```sh
 cargo fmt --all --check
 cargo clippy --all-targets --locked -- -D warnings
-cargo test --locked
+cargo nextest run --locked                # needs cargo-nextest
 cargo run --release --locked -- check   # every problem: stable and Rust 1.91 on Linux, stable on Windows
 cargo deny check                        # if you changed dependencies; needs cargo-deny
 ```
