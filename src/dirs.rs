@@ -1,5 +1,5 @@
-//! Where gauntlet keeps things. Nothing lives next to the binary or in the
-//! checkout it was built from:
+//! Where gauntlet keeps things. Nothing lives next to the binary or in the checkout it was built
+//! from:
 //!
 //! ```text
 //! data: $XDG_DATA_HOME/gauntlet (~/.local/share/gauntlet; Windows: %APPDATA%\gauntlet)
@@ -19,13 +19,13 @@
 //!     gauntlet.log
 //! ```
 //!
-//! XDG on macOS too. On Windows the XDG variables are honoured only when
-//! set, which `cargo run` does (see `.cargo/config.toml`).
+//! XDG on macOS too. On Windows the XDG variables are honoured only when set, which `cargo run`
+//! does (see `.cargo/config.toml`).
 //!
-//! The problems are embedded in the binary at build time and extracted on
-//! first use, once per build: the directory name changes with the version
-//! and the content. `$GAUNTLET_CONTENT_DIR` reads them from a directory
-//! instead (a checkout's `content/`), as-is: nothing is ever written there.
+//! The problems are embedded in the binary at build time and extracted on first use, once per
+//! build: the directory name changes with the version and the content. `$GAUNTLET_CONTENT_DIR`
+//! reads them from a directory instead (a checkout's `content/`), as-is: nothing is ever written
+//! there.
 
 use std::ffi::OsString;
 use std::fs::{self, File};
@@ -61,8 +61,8 @@ pub struct Base {
 }
 
 impl Base {
-    /// XDG everywhere, macOS included; on Windows, `%APPDATA%` for data and
-    /// `%LOCALAPPDATA%` for the cache (and log), unless XDG variables are set.
+    /// XDG everywhere, macOS included; on Windows, `%APPDATA%` for data and `%LOCALAPPDATA%` for
+    /// the cache (and log), unless XDG variables are set.
     pub fn detect() -> Result<Base> {
         use etcetera::BaseStrategy;
         let s = etcetera::choose_base_strategy().context("finding the home directory")?;
@@ -79,8 +79,7 @@ impl Base {
         })
     }
 
-    /// Each XDG base directory variable that's set to an absolute path
-    /// replaces its directory.
+    /// Each XDG base directory variable that's set to an absolute path replaces its directory.
     fn with_xdg(self, env: impl Fn(&str) -> Option<OsString>) -> Base {
         let var = |key: &str| env(key).map(PathBuf::from).filter(|p| p.is_absolute());
         Base {
@@ -96,8 +95,8 @@ impl Base {
 pub struct Dirs {
     /// Your working files, runs and progress.
     pub data: PathBuf,
-    /// `$GAUNTLET_CONTENT_DIR`: the problems are read from here instead of
-    /// the copy embedded in the binary.
+    /// `$GAUNTLET_CONTENT_DIR`: the problems are read from here instead of the copy embedded in the
+    /// binary.
     pub content_override: Option<PathBuf>,
     /// Extracted content and compiled tests: safe to delete.
     pub cache: PathBuf,
@@ -138,8 +137,8 @@ impl Dirs {
         self.state.join("gauntlet.log")
     }
 
-    /// Where the problems are read from: `$GAUNTLET_CONTENT_DIR`, or the
-    /// embedded copy, extracted if it isn't already.
+    /// Where the problems are read from: `$GAUNTLET_CONTENT_DIR`, or the embedded copy, extracted
+    /// if it isn't already.
     pub fn content_dir(&self) -> Result<PathBuf> {
         // Held until gauntlet exits, so no other version removes them meanwhile.
         static IN_USE: Mutex<Vec<File>> = Mutex::new(Vec::new());
@@ -162,8 +161,8 @@ fn absolute(path: &Path) -> PathBuf {
     std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
-/// `path` for showing: the home directory abbreviated to `~`, except on
-/// Windows, where `~` means nothing to the shell or Explorer.
+/// `path` for showing: the home directory abbreviated to `~`, except on Windows, where `~` means
+/// nothing to the shell or Explorer.
 pub fn show(path: &Path) -> String {
     static HOME: OnceLock<Option<PathBuf>> = OnceLock::new();
     let home = HOME.get_or_init(|| {
@@ -234,18 +233,16 @@ impl Fnv {
     }
 }
 
-/// Write `files` to `<root>/<key>` unless it's already there, and return
-/// that directory with a shared lock on `<root>/<key>.lock`: hold it while
-/// using the directory. Written to a temporary directory and renamed into
-/// place, so a crash or a second gauntlet starting at the same moment never
-/// leaves half a tree. Other keys' directories are removed, unless another
-/// gauntlet (another version) holds their lock.
+/// Write `files` to `<root>/<key>` unless it's already there, and return that directory with a
+/// shared lock on `<root>/<key>.lock`: hold it while using the directory. Written to a temporary
+/// directory and renamed into place, so a crash or a second gauntlet starting at the same moment
+/// never leaves half a tree. Other keys' directories are removed, unless another gauntlet (another
+/// version) holds their lock.
 fn extract(files: &[(&Path, &[u8])], root: &Path, key: &str) -> io::Result<(PathBuf, File)> {
     let target = root.join(key);
     fs::create_dir_all(root)?;
-    // Taken first: a gauntlet removing this key's directory holds the lock
-    // exclusively while it does, so once this returns the directory is
-    // either whole or gone.
+    // Taken first: a gauntlet removing this key's directory holds the lock exclusively while it
+    // does, so once this returns the directory is either whole or gone.
     let in_use = open_lock(&root.join(format!("{key}.lock")))?;
     fs4::FileExt::lock_shared(&in_use)?;
     if !target.is_dir() {
@@ -271,10 +268,9 @@ fn extract(files: &[(&Path, &[u8])], root: &Path, key: &str) -> io::Result<(Path
     Ok((target, in_use))
 }
 
-/// Rename the directory `from` to `to`. Windows refuses while anything has a
-/// file in `from` open, which a virus scanner looking at the files just
-/// written may, for a moment: so that's retried. A `to` that exists is an
-/// error everywhere.
+/// Rename the directory `from` to `to`. Windows refuses while anything has a file in `from` open,
+/// which a virus scanner looking at the files just written may, for a moment: so that's retried. A
+/// `to` that exists is an error everywhere.
 fn rename_dir(from: &Path, to: &Path) -> io::Result<()> {
     let mut tries = 0;
     loop {
@@ -288,9 +284,9 @@ fn rename_dir(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
-/// Remove the content directories (and their locks) of keys other than
-/// `key` that no gauntlet is using, and temporary directories abandoned for
-/// an hour. Best effort: whatever can't be removed now is tried next time.
+/// Remove the content directories (and their locks) of keys other than `key` that no gauntlet is
+/// using, and temporary directories abandoned for an hour. Best effort: whatever can't be removed
+/// now is tried next time.
 fn remove_other_keys(root: &Path, key: &str) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
@@ -322,8 +318,8 @@ fn remove_other_keys(root: &Path, key: &str) {
         };
         if fs4::FileExt::try_lock(&lock).is_ok() {
             let _ = fs::remove_dir_all(root.join(other));
-            // Deleted while still held, so no one can lock it in between. On
-            // Windows the file goes when `lock` is closed.
+            // Deleted while still held, so no one can lock it in between. On Windows the file goes
+            // when `lock` is closed.
             let _ = fs::remove_file(&lock_path);
         }
     }
@@ -344,8 +340,7 @@ pub struct Lock {
     _file: File,
 }
 
-/// Take `<data>/.lock`, or fail with a one-line explanation if another
-/// gauntlet holds it.
+/// Take `<data>/.lock`, or fail with a one-line explanation if another gauntlet holds it.
 pub fn lock(data: &Path) -> Result<Lock> {
     fs::create_dir_all(data).with_context(|| format!("creating {}", show(data)))?;
     let path = data.join(LOCK);
@@ -363,10 +358,9 @@ pub fn lock(data: &Path) -> Result<Lock> {
     }
 }
 
-/// `gauntlet reset`: delete what gauntlet created in `data` — never anything
-/// else, since it can point anywhere — then `data` itself if that leaves it
-/// empty. Also empties `build`. `lock` is the caller's on `data`, released
-/// here. Returns what was removed.
+/// `gauntlet reset`: delete what gauntlet created in `data` — never anything else, since it can
+/// point anywhere — then `data` itself if that leaves it empty. Also empties `build`. `lock` is the
+/// caller's on `data`, released here. Returns what was removed.
 pub fn reset(data: &Path, build: &Path, lock: Lock) -> io::Result<Vec<PathBuf>> {
     let mut removed = Vec::new();
     let mut remove = |path: PathBuf| -> io::Result<()> {
@@ -391,10 +385,9 @@ pub fn reset(data: &Path, build: &Path, lock: Lock) -> io::Result<Vec<PathBuf>> 
                 remove(path)?;
             }
         }
-        // The lock goes only with the directory, and is deleted while still
-        // held, so no other gauntlet can be locking a file that's no longer
-        // there. Windows removes it once it's closed, so only then can the
-        // directory go. Failing that, the directory stays.
+        // The lock goes only with the directory, and is deleted while still held, so no other
+        // gauntlet can be locking a file that's no longer there. Windows removes it once it's
+        // closed, so only then can the directory go. Failing that, the directory stays.
         let rest: Vec<OsString> = fs::read_dir(data)?
             .filter_map(|e| Some(e.ok()?.file_name()))
             .collect();
@@ -586,8 +579,8 @@ mod tests {
         assert_eq!(fs::read_to_string(dir.join("top.txt")).unwrap(), "edited");
         drop(again);
 
-        // New content: a new key. The old one is still in use (held1), so it
-        // stays, and so does someone else's extraction in progress.
+        // New content: a new key. The old one is still in use (held1), so it stays, and so does
+        // someone else's extraction in progress.
         let v2: [(&Path, &[u8]); 1] = [(Path::new("top.txt"), b"y")];
         let key2 = content_key(&v2);
         assert_ne!(key1, key2);
@@ -638,8 +631,8 @@ mod tests {
             "{err}"
         );
         drop(held);
-        // Another test's child process can hold a copy of the descriptor for a
-        // moment between its fork and exec.
+        // Another test's child process can hold a copy of the descriptor for a moment between its
+        // fork and exec.
         let relocked = (0..100).any(|_| {
             let ok = lock(&data).is_ok();
             if !ok {

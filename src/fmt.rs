@@ -15,21 +15,18 @@ pub fn clock(d: Duration) -> String {
     }
 }
 
-/// A run's clock, always with hours so it keeps its width past the first:
-/// `0:04:12`, `1:03:07`.
+/// A run's clock, always with hours so it keeps its width past the first: `0:04:12`, `1:03:07`.
 pub fn hms(d: Duration) -> String {
     let s = d.as_secs();
     format!("{}:{:02}:{:02}", s / 3600, s % 3600 / 60, s % 60)
 }
 
-/// `n/total` with `n` padded to the width of `total`, so it keeps its width
-/// as `n` grows: ` 9/128`.
+/// `n/total` with `n` padded to the width of `total`, so it keeps its width as `n` grows: ` 9/128`.
 pub fn count(n: usize, total: usize) -> String {
     format!("{n:>w$}/{total}", w = total.to_string().len())
 }
 
-/// A test run's runtime, six columns wide whatever it is: `  4 ms`,
-/// `842 ms`, `1.25 s`, `12.3 s`.
+/// A test run's runtime, six columns wide whatever it is: `  4 ms`, `842 ms`, `1.25 s`, `12.3 s`.
 #[expect(
     clippy::cast_precision_loss,
     reason = "display only: exact up to 2^52 ms"

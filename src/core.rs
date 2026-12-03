@@ -1,11 +1,10 @@
-//! The gauntlet's rules, shared by the TUI and the command line: the two
-//! modes, what counts as a solve, and the run clock.
+//! The gauntlet's rules, shared by the TUI and the command line: the two modes, what counts as a
+//! solve, and the run clock.
 //!
-//! * **Completionist** (default): work through problems in
-//!   `<data>/<slug>.rs`; each solve asks for a rating. `gauntlet review`
-//!   narrows it to the problems up for review (latest rating 1 or 2).
-//! * **Run** (`gauntlet run`): a timed pass over a scope in fresh files under
-//!   `<data>/runs/<run>/`, kept after the run; no hints, solutions or ratings.
+//! * **Completionist** (default): work through problems in `<data>/<slug>.rs`; each solve asks for
+//!   a rating. `gauntlet review` narrows it to the problems up for review (latest rating 1 or 2).
+//! * **Run** (`gauntlet run`): a timed pass over a scope in fresh files under `<data>/runs/<run>/`,
+//!   kept after the run; no hints, solutions or ratings.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -69,8 +68,8 @@ pub enum Solved {
         prev_best: Option<Pb>,
         /// Scopes (its section, `all`) this solve completed in the run.
         splits: Vec<Split>,
-        /// The last problem: the run is over (`run_finished` logged and
-        /// `run.json` deleted; its files are kept).
+        /// The last problem: the run is over (`run_finished` logged and `run.json` deleted; its
+        /// files are kept).
         finished: bool,
     },
 }
@@ -80,15 +79,12 @@ pub struct Gauntlet {
     log: EventLog,
     pub db: Db,
     pub mode: Mode,
-    /// The problems on show, as indices into `ws.problems`: the
-    /// completionist scope or the run's problems, in content order, or the
-    /// problems up for review, in review order.
+    /// The problems on show, as indices into `ws.problems`: the completionist scope or the run's
+    /// problems, in content order, or the problems up for review, in review order.
     pub view: Vec<usize>,
-    /// A review session (`gauntlet review`): `view` is what was up for review
-    /// when it started.
+    /// A review session (`gauntlet review`): `view` is what was up for review when it started.
     pub review: bool,
-    /// The run in progress, if any — in either mode, but it only ticks in
-    /// [`Mode::Run`].
+    /// The run in progress, if any — in either mode, but it only ticks in [`Mode::Run`].
     pub run: Option<RunState>,
     /// Completionist working file differs from the template, per problem.
     touched: Vec<bool>,
@@ -102,8 +98,8 @@ impl Gauntlet {
         Self::with_workspace(Workspace::discover()?)
     }
 
-    /// Completionist mode over the problems in `scope` (`trees`,
-    /// `three_sum`…; see [`Workspace::resolve_scope`]), or all of them.
+    /// Completionist mode over the problems in `scope` (`trees`, `three_sum`…; see
+    /// [`Workspace::resolve_scope`]), or all of them.
     pub fn completionist(scope: Option<&str>) -> Result<Gauntlet> {
         let mut g = Self::load()?;
         if let Some(q) = scope {
@@ -115,9 +111,8 @@ impl Gauntlet {
         Ok(g)
     }
 
-    /// `gauntlet review [scope]`: completionist mode over the problems up for
-    /// review in `scope` (or everywhere), in review order. The view may be
-    /// empty: then there's nothing to review.
+    /// `gauntlet review [scope]`: completionist mode over the problems up for review in `scope` (or
+    /// everywhere), in review order. The view may be empty: then there's nothing to review.
     pub fn review(scope: Option<&str>) -> Result<Gauntlet> {
         let mut g = Self::load()?;
         g.narrow_to_review(scope)?;
@@ -180,9 +175,8 @@ impl Gauntlet {
         Ok(g)
     }
 
-    /// `run.json`, checked against the log: dropped if its run is over,
-    /// rebuilt if the log has a run in progress and the file is gone, caught
-    /// up if the log has solves it lacks.
+    /// `run.json`, checked against the log: dropped if its run is over, rebuilt if the log has a
+    /// run in progress and the file is gone, caught up if the log has solves it lacks.
     fn reconcile_run(&self) -> Result<Option<RunState>> {
         let path = self.ws.run_state_file();
         let file = RunState::load(&path).unwrap_or_else(|e| {
@@ -240,8 +234,8 @@ impl Gauntlet {
         self.mode == Mode::Run && self.run.is_some()
     }
 
-    /// The file you edit for a problem in the current mode: the run file in
-    /// a run, the completionist working file otherwise.
+    /// The file you edit for a problem in the current mode: the run file in a run, the
+    /// completionist working file otherwise.
     pub fn working_file(&self, idx: usize) -> PathBuf {
         let p = self.problem(idx);
         match (&self.run, self.mode) {
@@ -250,9 +244,9 @@ impl Gauntlet {
         }
     }
 
-    /// The problem whose working file (in the current mode) is `path`: the
-    /// same path, or the same file by another path (a symlink, or on Windows
-    /// a `\\?\` path). Paths compare part by part, so `/` and `\` don't matter.
+    /// The problem whose working file (in the current mode) is `path`: the same path, or the same
+    /// file by another path (a symlink, or on Windows a `\\?\` path). Paths compare part by part,
+    /// so `/` and `\` don't matter.
     pub fn problem_of_file(&self, path: &Path) -> Option<usize> {
         let canon = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
         if let Some(i) = self
@@ -277,8 +271,8 @@ impl Gauntlet {
         Ok(path)
     }
 
-    /// Completionist: overwrite the working file with a fresh template (no
-    /// archive). Passing again is another solve.
+    /// Completionist: overwrite the working file with a fresh template (no archive). Passing again
+    /// is another solve.
     pub fn redo(&mut self, idx: usize) -> Result<()> {
         if self.in_run() {
             bail!("no redo in a run");
@@ -311,8 +305,8 @@ impl Gauntlet {
         }
     }
 
-    /// Completionist: the first unsolved problem in view; in a review, the
-    /// first still up for review. In a run: the current problem.
+    /// Completionist: the first unsolved problem in view; in a review, the first still up for
+    /// review. In a run: the current problem.
     pub fn next_up(&self) -> Option<usize> {
         if self.in_run() {
             return self.current();
@@ -341,13 +335,12 @@ impl Gauntlet {
         Ok(())
     }
 
-    /// Record that problem `idx`'s working file (in the current mode) passed
-    /// its tests, which ran as `perf` says. Returns what that amounted to, if
-    /// anything: a completionist solve (prompt for a rating), or the run's
-    /// current problem solved. Passing a problem already solved in
-    /// completionist mode (and not redone since), or a run problem that isn't
-    /// current, is no solve; it still counts towards the problem's best
-    /// runtime and memory, so fixing a slow solution clears its nudge.
+    /// Record that problem `idx`'s working file (in the current mode) passed its tests, which ran
+    /// as `perf` says. Returns what that amounted to, if anything: a completionist solve (prompt
+    /// for a rating), or the run's current problem solved. Passing a problem already solved in
+    /// completionist mode (and not redone since), or a run problem that isn't current, is no solve;
+    /// it still counts towards the problem's best runtime and memory, so fixing a slow solution
+    /// clears its nudge.
     pub fn record_pass(&mut self, idx: usize, perf: Perf) -> Result<Option<Solved>> {
         let id = self.problem(idx).id.clone();
         if self.mode == Mode::Completionist || self.run.is_none() {
@@ -420,17 +413,15 @@ impl Gauntlet {
         self.record(Event::Rated { problem, rating })
     }
 
-    /// The first problem whose latest completionist solve is unrated: prompt
-    /// for it at startup.
+    /// The first problem whose latest completionist solve is unrated: prompt for it at startup.
     pub fn awaiting_rating(&self) -> Option<usize> {
         (0..self.ws.problems.len()).find(|&i| self.db.awaiting_rating(&self.problem(i).id))
     }
 
     // ---- The run -------------------------------------------------------------
 
-    /// Start a run over a scope (`None`: everything), or resume the one in
-    /// progress — an error if it's over a different scope. Switches to
-    /// [`Mode::Run`] with the clock running.
+    /// Start a run over a scope (`None`: everything), or resume the one in progress — an error if
+    /// it's over a different scope. Switches to [`Mode::Run`] with the clock running.
     pub fn start_or_resume_run(&mut self, scope: Option<&str>) -> Result<()> {
         let wanted = scope.map(|q| self.ws.resolve_scope(q)).transpose()?;
         if let Some(run) = &self.run {
@@ -500,8 +491,8 @@ impl Gauntlet {
         self.set_paused(false)
     }
 
-    /// `gauntlet run --delete`: abandon the run in progress, and delete its
-    /// files. Its solves still count as completion and activity.
+    /// `gauntlet run --delete`: abandon the run in progress, and delete its files. Its solves still
+    /// count as completion and activity.
     pub fn delete_run(&mut self) -> Result<u32> {
         let Some(run) = self.run.as_ref().map(|s| s.run) else {
             bail!("no run in progress");
@@ -511,8 +502,7 @@ impl Gauntlet {
         Ok(run)
     }
 
-    /// Forget the run in progress, now over: `run.json`, and with
-    /// `delete_files` its files too.
+    /// Forget the run in progress, now over: `run.json`, and with `delete_files` its files too.
     fn close_run(&mut self, delete_files: bool) -> Result<()> {
         let Some(state) = self.run.take() else {
             return Ok(());
@@ -530,8 +520,8 @@ impl Gauntlet {
         Ok(())
     }
 
-    /// Runs over with files still on disk: `run`, or every one. Never the
-    /// run in progress (an error if `run` is it).
+    /// Runs over with files still on disk: `run`, or every one. Never the run in progress (an error
+    /// if `run` is it).
     pub fn cleanable_runs(&self, run: Option<u32>) -> Result<Vec<u32>> {
         let in_progress = self.db.in_progress().map(|r| r.id);
         if let Some(n) = run.filter(|&n| Some(n) == in_progress) {
@@ -570,9 +560,9 @@ impl Gauntlet {
         self.run.as_ref().and_then(|s| self.idx_of(&s.current))
     }
 
-    /// Advance the run clock to now: the time since the last tick goes to
-    /// the current problem (unless paused). Saves every [`SAVE_EVERY`].
-    /// Call it often (every frame/second) in [`Mode::Run`]; a no-op otherwise.
+    /// Advance the run clock to now: the time since the last tick goes to the current problem
+    /// (unless paused). Saves every [`SAVE_EVERY`]. Call it often (every frame/second) in
+    /// [`Mode::Run`]; a no-op otherwise.
     pub fn tick(&mut self) {
         if self.mode != Mode::Run {
             return;
@@ -615,8 +605,8 @@ impl Gauntlet {
         self.set_paused(!paused)
     }
 
-    /// Send the current problem to the back of the queue; returns the new
-    /// current problem (its file created if needed). Its time carries over.
+    /// Send the current problem to the back of the queue; returns the new current problem (its file
+    /// created if needed). Its time carries over.
     pub fn skip(&mut self) -> Result<Option<usize>> {
         self.tick();
         if let Some(s) = self.run.as_mut() {
@@ -666,8 +656,7 @@ impl Gauntlet {
         self.db.rating_distribution(&self.scope_ids(scope))
     }
 
-    /// PB of a canonical scope: the best time of any run that solved all of
-    /// its current problems.
+    /// PB of a canonical scope: the best time of any run that solved all of its current problems.
     pub fn scope_pb(&self, scope: &str) -> Option<Pb> {
         self.db.pb(&self.scope_ids(scope), None)
     }
@@ -681,8 +670,7 @@ impl Gauntlet {
         self.db.scope_time(run, &self.scope_ids(scope))
     }
 
-    /// Scopes with PBs a run's scope includes (`all`, sections), for listing
-    /// its splits.
+    /// Scopes with PBs a run's scope includes (`all`, sections), for listing its splits.
     pub fn scopes_within(&self, scope: &str) -> Vec<String> {
         self.ws
             .scopes()
@@ -711,8 +699,8 @@ mod tests {
         let mut g = load(&s);
         let file = g.open(2).unwrap();
         assert_eq!(g.problem_of_file(&file), Some(2));
-        // Another spelling of the same file: `.` components, and the file
-        // watcher's path before it exists (no canonical form).
+        // Another spelling of the same file: `.` components, and the file watcher's path before it
+        // exists (no canonical form).
         let dotted = g.ws.data_dir().join(".").join(file.file_name().unwrap());
         assert_eq!(g.problem_of_file(&dotted), Some(2));
         let unsaved = g.ws.attempt(g.problem(3));
@@ -869,8 +857,8 @@ mod tests {
             "an abandoned run's files are deleted"
         );
 
-        // A finished run, then a new problem in its scope: no PB until a run
-        // solves the whole scope again; the old problem keeps its best.
+        // A finished run, then a new problem in its scope: no PB until a run solves the whole scope
+        // again; the old problem keeps its best.
         g.start_or_resume_run(Some("stack")).unwrap();
         let cur = g.current().unwrap();
         assert!(matches!(

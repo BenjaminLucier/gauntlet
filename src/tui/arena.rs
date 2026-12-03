@@ -1,6 +1,6 @@
-//! The Arena tab: the problem you're on and the test output, after a pass
-//! with the tests' runtime and memory against the reference solution's. Also
-//! the popups that follow a solve: the rating, and the end of a run.
+//! The Arena tab: the problem you're on and the test output, after a pass with the tests' runtime
+//! and memory against the reference solution's. Also the popups that follow a solve: the rating,
+//! and the end of a run.
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -140,8 +140,8 @@ fn draw_header(app: &App, frame: &mut Frame, area: Rect) {
     );
 }
 
-/// What to do next with a problem up for review (rated 1–2, or off the
-/// reference's pace), or with one a review session has seen re-rated since.
+/// What to do next with a problem up for review (rated 1–2, or off the reference's pace), or with
+/// one a review session has seen re-rated since.
 fn review_line(app: &App) -> Line<'static> {
     let g = &*app.g;
     let id = &g.problem(app.idx).id;
@@ -244,10 +244,9 @@ fn draw_output(app: &mut App, frame: &mut Frame, area: Rect) {
     }
 }
 
-/// After a pass, above the tests' output: their runtime and peak memory, and
-/// the reference solution's once it's been measured, with a nudge where
-/// they're off its pace. Columns are fixed, so nothing moves when the
-/// reference arrives.
+/// After a pass, above the tests' output: their runtime and peak memory, and the reference
+/// solution's once it's been measured, with a nudge where they're off its pace. Columns are fixed,
+/// so nothing moves when the reference arrives.
 fn perf_lines(app: &App) -> Vec<Line<'static>> {
     let Some(mine) = app
         .perf
@@ -306,8 +305,8 @@ fn perf_lines(app: &App) -> Vec<Line<'static>> {
     lines
 }
 
-/// In a run, where the next problem follows a pass at once: a line for the
-/// solve's toast, if it's off the reference's pace.
+/// In a run, where the next problem follows a pass at once: a line for the solve's toast, if it's
+/// off the reference's pace.
 pub fn nudge_toast(mine: Perf, reference: Option<Perf>) -> Option<Line<'static>> {
     let reference = reference?;
     let nudge = Nudge::of(mine, reference)?;
@@ -355,8 +354,8 @@ fn draw_toasts(app: &App, frame: &mut Frame, area: Rect) {
     frame.render_widget(Paragraph::new(lines).block(block), rect);
 }
 
-/// `  -0:12 ★ new best` / `  +0:30 behind`, given the seconds ahead of the
-/// previous best, or `  first time` without one.
+/// `  -0:12 ★ new best` / `  +0:30 behind`, given the seconds ahead of the previous best, or `
+/// first time` without one.
 pub fn versus(ahead_by: Option<f64>) -> Vec<Span<'static>> {
     match ahead_by {
         Some(a) if a > 0.0 => vec![
@@ -433,8 +432,7 @@ pub fn draw_confirm_redo(app: &App, frame: &mut Frame) {
     frame.render_widget(Paragraph::new(lines).block(block), area);
 }
 
-/// The end of a run: its total, and every scope it covered against the PB
-/// from other runs.
+/// The end of a run: its total, and every scope it covered against the PB from other runs.
 pub fn draw_run_over(over: &RunOver, app: &App, frame: &mut Frame) {
     let g = &*app.g;
     let run = g.db.run(over.run);

@@ -1,6 +1,6 @@
-//! The Stats tab: a tree on the left (Overview, Runs, then sections and
-//! their problems), details for whatever is selected on the right. A solved
-//! problem whose best is off the reference solution's pace is marked `▲`.
+//! The Stats tab: a tree on the left (Overview, Runs, then sections and their problems), details
+//! for whatever is selected on the right. A solved problem whose best is off the reference
+//! solution's pace is marked `▲`.
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
@@ -27,8 +27,8 @@ pub const OVERVIEW: &str = "★";
 /// Tree identifier of the runs node.
 pub const RUNS: &str = "⏱";
 
-/// Prefix of section node ids. Problem leaves use the problem id, which
-/// can't collide with these prefixed ones.
+/// Prefix of section node ids. Problem leaves use the problem id, which can't collide with these
+/// prefixed ones.
 const SECTION: &str = "s:";
 
 /// Whether a tree node id is a section's.
@@ -46,8 +46,8 @@ fn indent(depth: usize) -> usize {
     2 * depth + 2
 }
 
-/// A section node, `width` wide: its title, cut short if need be, and its
-/// progress flush right. Its problems are the leaves.
+/// A section node, `width` wide: its title, cut short if need be, and its progress flush right. Its
+/// problems are the leaves.
 fn section_item(
     g: &Gauntlet,
     id: String,
@@ -78,8 +78,7 @@ fn section_item(
     TreeItem::new(id, label, children).expect("tree ids are unique among siblings")
 }
 
-/// A problem's status, or `▲` if it's solved and your best is off the
-/// reference's pace.
+/// A problem's status, or `▲` if it's solved and your best is off the reference's pace.
 fn icon(g: &Gauntlet, i: usize) -> Span<'static> {
     match g.db.nudge(&g.problem(i).id) {
         Some(_) => "▲".fg(warn()),
@@ -472,8 +471,8 @@ fn solve_result(g: &Gauntlet, s: &Solve) -> Line<'static> {
 
 // ────────────────────────────────────────────────────────────── section ──
 
-/// A section: progress, its PB and a table of its problems, in content
-/// order or least trivial first.
+/// A section: progress, its PB and a table of its problems, in content order or least trivial
+/// first.
 #[expect(
     clippy::too_many_lines,
     reason = "one screen's layout, read top to bottom"
@@ -739,8 +738,8 @@ fn problem(g: &Gauntlet, idx: usize, frame: &mut Frame, area: Rect, details: &mu
         run_times(frame, times, &points, top, &top_label);
     }
 
-    // Every solve, newest first. Narrow: no mode, which the result shows
-    // anyway, and no memory: the tests' runtime is marked if either is off.
+    // Every solve, newest first. Narrow: no mode, which the result shows anyway, and no memory: the
+    // tests' runtime is marked if either is off.
     let wide = list.width.saturating_sub(2) >= 64;
     let rows: Vec<Row> = history
         .iter()
@@ -796,9 +795,8 @@ fn problem(g: &Gauntlet, idx: usize, frame: &mut Frame, area: Rect, details: &mu
     details.render(frame, table, title, list);
 }
 
-/// `Best time    842 ms · 10× the reference ▲`: your best against the
-/// reference's, once it's known, marked if off its pace. Nothing if you have
-/// no measured solve.
+/// `Best time    842 ms · 10× the reference ▲`: your best against the reference's, once it's known,
+/// marked if off its pace. Nothing if you have no measured solve.
 fn versus(
     label: &str,
     mine: Option<u64>,

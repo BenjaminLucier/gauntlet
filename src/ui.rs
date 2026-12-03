@@ -32,8 +32,8 @@ pub fn no_color() -> bool {
     std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty())
 }
 
-/// An error that's the user's to fix, not a bug: `main` prints it as one
-/// plain line instead of a report with source locations.
+/// An error that's the user's to fix, not a bug: `main` prints it as one plain line instead of a
+/// report with source locations.
 #[derive(Debug)]
 pub struct UserError(pub String);
 
@@ -62,8 +62,8 @@ pub fn render_outcome(outcome: &Outcome, timeout: Duration) -> String {
     }
 }
 
-/// Markdown index for the project README: a heading and a table per section,
-/// linking each statement relative to `readme_dir`.
+/// Markdown index for the project README: a heading and a table per section, linking each statement
+/// relative to `readme_dir`.
 pub fn render_index(ws: &Workspace, readme_dir: &Path) -> String {
     let mut out = String::new();
     let mut last = None;

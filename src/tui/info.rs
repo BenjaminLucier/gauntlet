@@ -1,8 +1,7 @@
-//! The Info tab: the statement (or, if you ask, the tests or the solution) on
-//! the left; hints and the target complexity on the right. Hints are shown one
-//! at a time so you can stop at the gentlest one that helps; nothing is
-//! recorded. In a run there are no hints and no solution, just the statement,
-//! the tests and the target.
+//! The Info tab: the statement (or, if you ask, the tests or the solution) on the left; hints and
+//! the target complexity on the right. Hints are shown one at a time so you can stop at the
+//! gentlest one that helps; nothing is recorded. In a run there are no hints and no solution, just
+//! the statement, the tests and the target.
 
 use std::cmp::Ordering;
 

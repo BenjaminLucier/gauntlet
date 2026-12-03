@@ -1,8 +1,7 @@
-//! Catppuccin everywhere: Latte on light terminals, Mocha on dark ones.
-//! Colours follow the Catppuccin style guide (mauve accent, lavender for the
-//! focused border, overlay for anything secondary), deepened where Latte's
-//! pastels are too faint to read on white. With `NO_COLOR` set, every frame is
-//! stripped of colour ([`monochrome`]). Also small layout helpers.
+//! Catppuccin everywhere: Latte on light terminals, Mocha on dark ones. Colours follow the
+//! Catppuccin style guide (mauve accent, lavender for the focused border, overlay for anything
+//! secondary), deepened where Latte's pastels are too faint to read on white. With `NO_COLOR` set,
+//! every frame is stripped of colour ([`monochrome`]). Also small layout helpers.
 
 use std::sync::{LazyLock, OnceLock};
 
@@ -26,8 +25,8 @@ pub enum Background {
 }
 
 impl Background {
-    /// `GAUNTLET_THEME=light|dark` if set, otherwise ask the terminal.
-    /// Call before the input thread starts, since the terminal answers on stdin.
+    /// `GAUNTLET_THEME=light|dark` if set, otherwise ask the terminal. Call before the input thread
+    /// starts, since the terminal answers on stdin.
     pub fn detect() -> Background {
         match std::env::var("GAUNTLET_THEME").as_deref() {
             Ok("light" | "latte") => return Background::Light,
@@ -71,8 +70,8 @@ pub fn flavor() -> &'static FlavorColors {
 
 // ── roles ────────────────────────────────────────────────────────────────
 
-/// Contrast every role used for text reaches on the base and popup
-/// backgrounds (WCAG AA for body text).
+/// Contrast every role used for text reaches on the base and popup backgrounds (WCAG AA for body
+/// text).
 const TEXT_CONTRAST: f64 = 4.5;
 /// The focused pane's border is a UI component: WCAG asks 3:1 of those.
 const BORDER_CONTRAST: f64 = 3.0;
@@ -131,9 +130,9 @@ fn palette() -> &'static Palette {
     }
 }
 
-/// `c` blended toward the flavour's text colour until it has `ratio` contrast
-/// on both the base and the mantle (popups). Mocha's colours mostly already
-/// do; Latte's yellow, peach, pink and overlays are too faint on white.
+/// `c` blended toward the flavour's text colour until it has `ratio` contrast on both the base and
+/// the mantle (popups). Mocha's colours mostly already do; Latte's yellow, peach, pink and overlays
+/// are too faint on white.
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -245,14 +244,14 @@ pub fn pane_border(focused: bool) -> Style {
     }
 }
 
-/// A label on a block of `colour`: the active tab, a status badge.
-/// Reversed rather than given a background, so it stands out without colour too.
+/// A label on a block of `colour`: the active tab, a status badge. Reversed rather than given a
+/// background, so it stands out without colour too.
 pub fn badge(colour: Color) -> Style {
     Style::new().fg(colour).reversed().bold()
 }
 
-/// The selected row of a list or table: a highlight bar when focused,
-/// underlined accent when focus is elsewhere.
+/// The selected row of a list or table: a highlight bar when focused, underlined accent when focus
+/// is elsewhere.
 pub fn selected(focused: bool) -> Style {
     if focused {
         Style::new().bg(selection()).bold()
@@ -261,9 +260,8 @@ pub fn selected(focused: bool) -> Style {
     }
 }
 
-/// `NO_COLOR`: strip every colour from a drawn frame, keeping what the
-/// colours meant: the selection bar becomes reverse video, and secondary
-/// text and unfocused borders are dimmed.
+/// `NO_COLOR`: strip every colour from a drawn frame, keeping what the colours meant: the selection
+/// bar becomes reverse video, and secondary text and unfocused borders are dimmed.
 pub fn monochrome(buf: &mut Buffer) {
     let (bar, quiet) = (selection(), [muted(), border()]);
     for cell in &mut buf.content {
@@ -340,8 +338,8 @@ pub fn fit(line: Line<'static>, width: usize) -> Line<'static> {
     Line { spans, ..line }
 }
 
-/// `text` cut from the start to `width` columns, beginning with `…` if
-/// anything was cut: the end of a path is the part that tells it apart.
+/// `text` cut from the start to `width` columns, beginning with `…` if anything was cut: the end of
+/// a path is the part that tells it apart.
 pub fn fit_start(text: &str, width: usize) -> String {
     if Span::raw(text).width() <= width {
         return text.to_string();
@@ -411,8 +409,7 @@ pub fn kv<'a>(label: &str, value: impl Into<Line<'a>>) -> Line<'a> {
     line
 }
 
-/// Clear a centred `width` × `height` area for a popup, painted in the
-/// popup colour, and return it.
+/// Clear a centred `width` × `height` area for a popup, painted in the popup colour, and return it.
 pub fn popup(frame: &mut Frame, width: u16, height: u16) -> Rect {
     let area = centered(frame.area(), width, height);
     frame.render_widget(Clear, area);
@@ -434,8 +431,8 @@ pub fn centered(area: Rect, width: u16, height: u16) -> Rect {
     rect
 }
 
-/// Colour for a rating of "I found this problem to be trivial.": hard
-/// (disagree) is warm, trivial (agree) is cool.
+/// Colour for a rating of "I found this problem to be trivial.": hard (disagree) is warm, trivial
+/// (agree) is cool.
 pub fn rating_color(r: Option<crate::store::Rating>) -> Color {
     match r.map(crate::store::Rating::value) {
         None => muted(),

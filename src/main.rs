@@ -1,6 +1,5 @@
-//! gauntlet — a terminal trainer: the standard library you reach for every
-//! day, then data structures and algorithms, built and applied. Solve them
-//! all, then race the clock.
+//! gauntlet — a terminal trainer: the standard library you reach for every day, then data
+//! structures and algorithms, built and applied. Solve them all, then race the clock.
 
 mod core;
 mod db;
@@ -105,9 +104,8 @@ MAINTAINERS (in a checkout; cargo run reads content/ and keeps its data under ta
 const INDEX_START: &str = "<!-- problems:start -->";
 const INDEX_END: &str = "<!-- problems:end -->";
 
-/// The command line. Its top-level `--help` is the hand-written [`usage`],
-/// which also says where this machine keeps things; each command's own
-/// `--help` comes from the doc comments here.
+/// The command line. Its top-level `--help` is the hand-written [`usage`], which also says where
+/// this machine keeps things; each command's own `--help` comes from the doc comments here.
 #[derive(Parser)]
 #[command(name = "gauntlet", version)]
 struct Cli {
@@ -122,8 +120,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Completionist mode over the problems up for review: those you last rated 1 or 2, then
-    /// those whose best solution is well off the reference solution's runtime or memory.
+    /// Completionist mode over the problems up for review: those you last rated 1 or 2, then those
+    /// whose best solution is well off the reference solution's runtime or memory.
     Review {
         /// A section or problem; a part of one name works too.
         scope: Option<String>,
@@ -145,8 +143,8 @@ enum Command {
     },
     /// Maintainers: regenerate the problem index in ./README.md.
     Readme,
-    /// Print one frame of the TUI as text: `[run-]<arena|info|stats> [keys] [WxH]`.
-    /// `run-…` resumes the run in progress first (and pauses it after).
+    /// Print one frame of the TUI as text: `[run-]<arena|info|stats> [keys] [WxH]`. `run-…` resumes
+    /// the run in progress first (and pauses it after).
     #[command(name = "__snapshot", hide = true)]
     Snapshot {
         which: Option<String>,
@@ -175,8 +173,8 @@ struct RunArgs {
 }
 
 fn main() -> Result<ExitCode> {
-    // The plain-text output is coloured with escape codes, which the
-    // Windows console shows as such unless asked not to.
+    // The plain-text output is coloured with escape codes, which the Windows console shows as such
+    // unless asked not to.
     #[cfg(windows)]
     let _ = ratatui::crossterm::ansi_support::supports_ansi();
     let help = usage(Dirs::from_env().ok().as_ref());
@@ -276,8 +274,8 @@ fn tui_session(mut g: Gauntlet, tab: tui::Tab) -> Result<bool> {
     result.and(quit).map(|()| true)
 }
 
-/// `gauntlet review [scope]`: `open` the review session, unless there's
-/// nothing to review: then say so, and what review is, and succeed.
+/// `gauntlet review [scope]`: `open` the review session, unless there's nothing to review: then say
+/// so, and what review is, and succeed.
 fn review(
     g: Gauntlet,
     scope: Option<&str>,
@@ -341,8 +339,8 @@ fn run_command(args: RunArgs, yes: bool) -> Result<bool> {
     }
 }
 
-/// `gauntlet run --clean [n]`: delete the files of finished run `n`, or of
-/// every finished run. Never the run in progress; the log is untouched.
+/// `gauntlet run --clean [n]`: delete the files of finished run `n`, or of every finished run.
+/// Never the run in progress; the log is untouched.
 fn clean_runs(g: &Gauntlet, run: Option<u32>, yes: bool) -> Result<bool> {
     let runs = g.cleanable_runs(run)?;
     if runs.is_empty() {
@@ -406,8 +404,8 @@ fn confirm(prompt: &str, expected: &str) -> io::Result<bool> {
     Ok(answer.trim().eq_ignore_ascii_case(expected))
 }
 
-/// `gauntlet reset`: delete gauntlet's files in the data directory (see
-/// [`dirs::reset`]) and the compiled tests. `lock` is this gauntlet's on it.
+/// `gauntlet reset`: delete gauntlet's files in the data directory (see [`dirs::reset`]) and the
+/// compiled tests. `lock` is this gauntlet's on it.
 fn reset(dirs: &Dirs, yes: bool, lock: dirs::Lock) -> Result<bool> {
     let data = show(&dirs.data);
     if !yes
@@ -433,8 +431,8 @@ fn reset(dirs: &Dirs, yes: bool, lock: dirs::Lock) -> Result<bool> {
     Ok(true)
 }
 
-/// Maintainer check: the reference solution passes, the untouched template reports
-/// "not started", both are lint-clean, and nothing references outside sources.
+/// Maintainer check: the reference solution passes, the untouched template reports "not started",
+/// both are lint-clean, and nothing references outside sources.
 #[expect(
     clippy::too_many_lines,
     reason = "one list of checks, read top to bottom"
@@ -549,8 +547,8 @@ fn check(ws: &Workspace, idxs: &[usize]) -> bool {
     failures.is_empty()
 }
 
-/// `gauntlet readme`: rewrite the problem index in `./README.md`. Only in a
-/// checkout: the links point into the content directory beside it.
+/// `gauntlet readme`: rewrite the problem index in `./README.md`. Only in a checkout: the links
+/// point into the content directory beside it.
 fn write_readme_index(dirs: &Dirs) -> Result<bool> {
     if dirs.content_override.is_none() {
         return Err(user(

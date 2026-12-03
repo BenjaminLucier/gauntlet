@@ -1,6 +1,5 @@
-//! The raw data: an append-only log of events, one JSON object per line, in
-//! `<data>/events.jsonl`. Everything you see — status, ratings, runs, PBs — is
-//! derived from this file by [`crate::db`].
+//! The raw data: an append-only log of events, one JSON object per line, in `<data>/events.jsonl`.
+//! Everything you see — status, ratings, runs, PBs — is derived from this file by [`crate::db`].
 //!
 //! ```text
 //! {"at":"2026-11-11T17:11:41Z","kind":"solved","problem":"three_sum","test_ms":842,"peak_bytes":42991616}
@@ -23,8 +22,8 @@ use serde::{Deserialize, Serialize};
 use crate::perf::Perf;
 use crate::ui::user;
 
-/// Agreement with "I found this problem to be trivial.", on a 1–5 Likert
-/// scale. Given after each completionist solve.
+/// Agreement with "I found this problem to be trivial.", on a 1–5 Likert scale. Given after each
+/// completionist solve.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "u8", into = "u8")]
 pub struct Rating(u8);
@@ -78,10 +77,9 @@ impl From<Rating> for u8 {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Event {
-    /// A problem's tests passed. Completionist: `run` and `secs` absent.
-    /// Gauntlet: `run` is the run id and `secs` the time charged to the
-    /// problem in that run. Either way, how long the tests took and their
-    /// peak memory (`test_ms`, `peak_bytes`), where measured.
+    /// A problem's tests passed. Completionist: `run` and `secs` absent. Gauntlet: `run` is the run
+    /// id and `secs` the time charged to the problem in that run. Either way, how long the tests
+    /// took and their peak memory (`test_ms`, `peak_bytes`), where measured.
     Solved {
         problem: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -102,14 +100,13 @@ pub enum Event {
     },
     /// Every problem of the run is solved.
     RunFinished { run: u32 },
-    /// Abandoned. Gone from run stats and PBs; its solves still count as
-    /// completion and activity.
+    /// Abandoned. Gone from run stats and PBs; its solves still count as completion and activity.
     RunDeleted { run: u32 },
-    /// The completionist working file was reset to the template: the next
-    /// completionist pass is a new solve.
+    /// The completionist working file was reset to the template: the next completionist pass is a
+    /// new solve.
     Redo { problem: String },
-    /// A pass that wasn't a new solve beat the problem's best runtime or
-    /// memory: the measurements of the better solution.
+    /// A pass that wasn't a new solve beat the problem's best runtime or memory: the measurements
+    /// of the better solution.
     Improved {
         problem: String,
         #[serde(flatten)]
@@ -129,10 +126,9 @@ pub struct EventLog {
 }
 
 impl EventLog {
-    /// Open the log and read every entry. A last line cut short (gauntlet or
-    /// the machine died mid-append) is dropped, and cut from the file so the
-    /// next append doesn't land on the end of it. Any other line that doesn't
-    /// parse is an error: the log has exactly one format.
+    /// Open the log and read every entry. A last line cut short (gauntlet or the machine died
+    /// mid-append) is dropped, and cut from the file so the next append doesn't land on the end of
+    /// it. Any other line that doesn't parse is an error: the log has exactly one format.
     pub fn open(path: PathBuf) -> Result<(EventLog, Vec<Entry>)> {
         let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,
@@ -187,8 +183,8 @@ impl EventLog {
             .append(true)
             .open(&self.path)
             .with_context(|| format!("opening {}", self.path.display()))?;
-        // One write of the whole line (`File` is unbuffered), so a crash
-        // leaves at most a cut-short last line, which `open` drops.
+        // One write of the whole line (`File` is unbuffered), so a crash leaves at most a cut-short
+        // last line, which `open` drops.
         let mut line = serde_json::to_string(entry)?;
         line.push('\n');
         file.write_all(line.as_bytes())?;
@@ -196,10 +192,9 @@ impl EventLog {
     }
 }
 
-/// Whether `line`, which doesn't parse, was cut short by a crash: it's the
-/// last thing in the log (`rest` is it and what follows) and either never got
-/// its newline or isn't even JSON. A whole line of valid JSON that isn't an
-/// event (from a newer gauntlet, say) is not torn.
+/// Whether `line`, which doesn't parse, was cut short by a crash: it's the last thing in the log
+/// (`rest` is it and what follows) and either never got its newline or isn't even JSON. A whole
+/// line of valid JSON that isn't an event (from a newer gauntlet, say) is not torn.
 fn torn(line: &[u8], rest: &[u8]) -> bool {
     let after = &rest[line.len()..];
     after.trim_ascii().is_empty()

@@ -1,6 +1,6 @@
-//! Markdown rendered for the terminal rather than shown as source: no `#`
-//! heading markers or code fences, Catppuccin colours (as in Helix), and code
-//! highlighted with the matching Catppuccin `TextMate` theme.
+//! Markdown rendered for the terminal rather than shown as source: no `#` heading markers or code
+//! fences, Catppuccin colours (as in Helix), and code highlighted with the matching Catppuccin
+//! `TextMate` theme.
 
 use std::sync::LazyLock;
 
@@ -91,8 +91,8 @@ impl StyleSheet for Sheet {
 const FENCE: &str = "\u{1}";
 const GUTTER: &str = "  \u{2502} ";
 
-/// Render a markdown document. The result owns its text, so it can be
-/// cached and drawn every frame without re-parsing.
+/// Render a markdown document. The result owns its text, so it can be cached and drawn every frame
+/// without re-parsing.
 pub fn render(src: &str) -> Text<'static> {
     let code_theme = match theme::background() {
         Background::Light => &*LATTE,
@@ -152,8 +152,8 @@ mod tests {
     #[test]
     fn code_is_highlighted_with_catppuccin() {
         use ratatui::style::Color;
-        // Keywords are Catppuccin's mauve. Each theme is checked directly,
-        // since the flavour for a run is chosen once.
+        // Keywords are Catppuccin's mauve. Each theme is checked directly, since the flavour for a
+        // run is chosen once.
         for (theme, mauve) in [
             (&*MOCHA, Color::Rgb(0xcb, 0xa6, 0xf7)),
             (&*LATTE, Color::Rgb(0x88, 0x39, 0xef)),

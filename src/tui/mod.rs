@@ -1,27 +1,24 @@
 //! The gauntlet's terminal UI.
 //!
-//! Three tabs: the **Arena** (the problem you're on and its test output),
-//! **Info** (the statement, hints revealed one at a time, the target
-//! complexity, the tests and, if you must, the solution) and **Stats**
-//! (progress, ratings, what's up for review, per-problem history, runs and PBs).
+//! Three tabs: the **Arena** (the problem you're on and its test output), **Info** (the statement,
+//! hints revealed one at a time, the target complexity, the tests and, if you must, the solution)
+//! and **Stats** (progress, ratings, what's up for review, per-problem history, runs and PBs).
 //!
 //! Two modes, set up by the caller ([`crate::core::Mode`]):
 //!
-//! * **Completionist**: browse the problems in view; each solve asks for a
-//!   rating ("I found this problem to be trivial.", 1–5). A review session
-//!   (`gauntlet review`) is this over the problems rated 1–2.
-//! * **Run**: a timed pass over a scope. The run decides which problem is on
-//!   screen; `p` pauses, `n` skips to the back of the queue. No hints, no
-//!   solution, no ratings (the tests are fine: `t`). Each solve shows its
-//!   time and any splits.
+//! * **Completionist**: browse the problems in view; each solve asks for a rating ("I found this
+//!   problem to be trivial.", 1–5). A review session (`gauntlet review`) is this over the problems
+//!   rated 1–2.
+//! * **Run**: a timed pass over a scope. The run decides which problem is on screen; `p` pauses,
+//!   `n` skips to the back of the queue. No hints, no solution, no ratings (the tests are fine:
+//!   `t`). Each solve shows its time and any splits.
 //!
-//! The working file of the problem on screen is watched: save it in your
-//! editor and its tests run (debounced), and a pass is recorded. Other files
-//! are tested when you open their problem.
+//! The working file of the problem on screen is watched: save it in your editor and its tests run
+//! (debounced), and a pass is recorded. Other files are tested when you open their problem.
 //!
-//! A pass shows how long the tests took and their peak memory, against the
-//! reference solution's on this machine. That is measured in the background
-//! after a problem's first pass (see [`crate::perf`]), and shown once known.
+//! A pass shows how long the tests took and their peak memory, against the reference solution's on
+//! this machine. That is measured in the background after a problem's first pass (see
+//! [`crate::perf`]), and shown once known.
 
 mod arena;
 mod info;
@@ -127,8 +124,8 @@ pub struct RunOver {
 }
 
 enum Popup {
-    /// A completionist solve of the problem at this index (not necessarily
-    /// the one on screen) waiting for its rating. Only a rating closes it.
+    /// A completionist solve of the problem at this index (not necessarily the one on screen)
+    /// waiting for its rating. Only a rating closes it.
     Rate(usize),
     ConfirmRedo,
     RunOver(Box<RunOver>),
@@ -247,9 +244,8 @@ pub struct App<'g> {
     least_trivial_first: bool,
 }
 
-/// Run the TUI on a loaded gauntlet (completionist, or a run already
-/// started/resumed by the caller), starting on `tab`. The caller calls
-/// [`Gauntlet::quit`] after.
+/// Run the TUI on a loaded gauntlet (completionist, or a run already started/resumed by the
+/// caller), starting on `tab`. The caller calls [`Gauntlet::quit`] after.
 pub fn run(g: &mut Gauntlet, tab: Tab) -> Result<()> {
     if g.view.is_empty() {
         bail!("no problems found under {}", show(&g.ws.roots.content));
@@ -349,8 +345,8 @@ impl<'g> App<'g> {
         self.g.in_run()
     }
 
-    /// Open what's up next (the run's current problem in a run) and ask for
-    /// any rating left over from last time.
+    /// Open what's up next (the run's current problem in a run) and ask for any rating left over
+    /// from last time.
     fn start(&mut self) -> Result<()> {
         let tab = self.tab;
         let start = self
@@ -448,16 +444,16 @@ impl<'g> App<'g> {
         }
     }
 
-    /// Run `job` on a worker thread. Tests and lints one at a time
-    /// ([`App::busy`]), so a test binary is never rebuilt while it may still
-    /// be running; reference solutions alongside, under names of their own.
+    /// Run `job` on a worker thread. Tests and lints one at a time ([`App::busy`]), so a test
+    /// binary is never rebuilt while it may still be running; reference solutions alongside, under
+    /// names of their own.
     fn spawn_worker(&mut self, job: impl FnOnce() + Send + 'static) {
         self.workers.retain(|w| !w.is_finished());
         self.workers.push(thread::spawn(job));
     }
 
-    /// At exit: kill the compiler or test binary in flight, if any, and
-    /// wait for it to be gone, so an endless loop doesn't outlive gauntlet.
+    /// At exit: kill the compiler or test binary in flight, if any, and wait for it to be gone, so
+    /// an endless loop doesn't outlive gauntlet.
     fn stop_workers(&mut self) {
         self.cancel.cancel();
         for worker in self.workers.drain(..) {
@@ -533,8 +529,8 @@ impl<'g> App<'g> {
         });
     }
 
-    /// Measure problem `idx`'s reference solution, unless that's known or
-    /// under way. Its test runs take turns with yours (see [`runner`]).
+    /// Measure problem `idx`'s reference solution, unless that's known or under way. Its test runs
+    /// take turns with yours (see [`runner`]).
     fn measure_reference(&mut self, idx: usize) {
         let p = self.g.problem(idx);
         if self.g.db.reference(&p.id).is_some() || !self.references_asked.insert(p.id.clone()) {
@@ -712,8 +708,8 @@ impl<'g> App<'g> {
         Ok(())
     }
 
-    /// Ask for the rating of a solve that's waiting for one: `prefer`'s if it
-    /// is, else the first. A rating already being asked for stays on screen.
+    /// Ask for the rating of a solve that's waiting for one: `prefer`'s if it is, else the first. A
+    /// rating already being asked for stays on screen.
     fn prompt_rating(&mut self, prefer: Option<usize>) {
         if self.in_run() || matches!(self.popup, Some(Popup::Rate(_) | Popup::RunOver(_))) {
             return;
@@ -1025,8 +1021,8 @@ impl<'g> App<'g> {
         Ok(())
     }
 
-    /// Completionist: open a problem from the stats. In a run the run picks
-    /// the problem, so this just goes back to it.
+    /// Completionist: open a problem from the stats. In a run the run picks the problem, so this
+    /// just goes back to it.
     fn open_in_arena(&mut self, idx: usize) -> Result<()> {
         if !self.in_run() && idx != self.idx && self.g.view.contains(&idx) {
             self.open(idx)?;
@@ -1082,10 +1078,9 @@ impl<'g> App<'g> {
         }
     }
 
-    /// The right of the top bar, in order of priority: the first part is
-    /// always shown, each later one, drawn to the left of the one before, only
-    /// while there's room. Counts and clocks are padded to their widest, so
-    /// nothing moves as they tick.
+    /// The right of the top bar, in order of priority: the first part is always shown, each later
+    /// one, drawn to the left of the one before, only while there's room. Counts and clocks are
+    /// padded to their widest, so nothing moves as they tick.
     fn status(&self) -> Vec<Line<'static>> {
         let g = &*self.g;
         let Some(state) = g.run.as_ref().filter(|_| self.in_run()) else {
@@ -1198,8 +1193,8 @@ impl<'g> App<'g> {
         frame.render_widget(Paragraph::new(status), info);
     }
 
-    /// Key hints, most useful first, as many as fit; `? help` is always at
-    /// the right, since it leads to the rest.
+    /// Key hints, most useful first, as many as fit; `? help` is always at the right, since it
+    /// leads to the rest.
     fn draw_footer(&self, frame: &mut Frame, area: Rect) {
         let help = Line::from(vec!["?".fg(accent()).bold(), " help ".fg(muted())]);
         let room = usize::from(area.width).saturating_sub(help.width());
@@ -1347,9 +1342,9 @@ fn is_scroll(code: KeyCode) -> bool {
 }
 
 fn ansi(s: &str) -> Text<'static> {
-    // libtest resets colours with terminfo's `sgr0`, which for xterm-256color
-    // (Terminal.app, iTerm2, VS Code) starts with `ESC ( B`, "select the ASCII
-    // character set". That's a no-op here, but ansi-to-tui would show `(B`.
+    // libtest resets colours with terminfo's `sgr0`, which for xterm-256color (Terminal.app,
+    // iTerm2, VS Code) starts with `ESC ( B`, "select the ASCII character set". That's a no-op
+    // here, but ansi-to-tui would show `(B`.
     let s = s.replace("\x1b(B", "");
     theme::recolor(s.into_text().unwrap_or_else(|_| Text::from(s.clone())))
 }
@@ -1465,10 +1460,9 @@ fn draw_help(in_run: bool, frame: &mut Frame, offset: &mut u16) {
     }
 }
 
-/// Render one frame to text, headlessly: open what's up next, wait for its
-/// tests, replay `keys`, and print the screen. With `run`, resume the run in
-/// progress first (an error if there isn't one); it's paused again after.
-/// Used for development and docs.
+/// Render one frame to text, headlessly: open what's up next, wait for its tests, replay `keys`,
+/// and print the screen. With `run`, resume the run in progress first (an error if there isn't
+/// one); it's paused again after. Used for development and docs.
 pub fn snapshot(tab: Tab, width: u16, height: u16, keys: &str, run: bool) -> Result<String> {
     let mut g = Gauntlet::load()?;
     if run {

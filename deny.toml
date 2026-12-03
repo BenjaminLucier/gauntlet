@@ -1,5 +1,4 @@
-# cargo-deny: https://embarkstudios.github.io/cargo-deny/
-# Run locally with `cargo deny check`.
+# cargo-deny: https://embarkstudios.github.io/cargo-deny/ Run locally with `cargo deny check`.
 
 [graph]
 # The platforms we ship binaries for, plus the usual Linux dev target.
@@ -18,9 +17,9 @@ targets = [
 unmaintained = "all"
 yanked = "deny"
 ignore = [
-  # bincode 1 is unmaintained but has no known vulnerability. It comes in
-  # through tui-markdown -> syntect 5.3 (the latest), which only uses it to
-  # load the syntax sets bundled in the binary. Drop this once syntect moves off it.
+  # bincode 1 is unmaintained but has no known vulnerability. It comes in through tui-markdown ->
+  # syntect 5.3 (the latest), which only uses it to load the syntax sets bundled in the binary. Drop
+  # this once syntect moves off it.
   { id = "RUSTSEC-2025-0141", reason = "bincode via syntect; no fixed release yet" },
 ]
 
@@ -31,8 +30,7 @@ allow = [
     "Apache-2.0 WITH LLVM-exception",
     "BSD-2-Clause",
     "BSD-3-Clause",
-    # Boost: permissive, OSI-approved, no notice needed in binaries.
-    # xxhash-rust, via notify 9.
+    # Boost: permissive, OSI-approved, no notice needed in binaries. xxhash-rust, via notify 9.
     "BSL-1.0",
     "CC0-1.0",
     "ISC",

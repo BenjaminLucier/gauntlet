@@ -1,11 +1,10 @@
-//! Everything derived from the event log: solves, ratings, runs, PBs, best
-//! runtimes and memory. Plus, from outside the log, the reference solutions'
-//! measurements on this machine, which they're compared with.
+//! Everything derived from the event log: solves, ratings, runs, PBs, best runtimes and memory.
+//! Plus, from outside the log, the reference solutions' measurements on this machine, which they're
+//! compared with.
 //!
-//! Rebuilt from scratch on startup by replaying `<data>/events.jsonl`, and kept
-//! current by applying each new event as it is written — the same code path
-//! either way. Nothing here touches the disk or knows about content: scopes
-//! are passed in as the list of their *current* problem ids (see
+//! Rebuilt from scratch on startup by replaying `<data>/events.jsonl`, and kept current by applying
+//! each new event as it is written — the same code path either way. Nothing here touches the disk
+//! or knows about content: scopes are passed in as the list of their *current* problem ids (see
 //! [`crate::core::Gauntlet::scope_ids`]).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -20,9 +19,8 @@ use crate::store::{Entry, Event, Rating};
 /// The scope that means every problem.
 pub const ALL: &str = "all";
 
-/// A problem is up for review while its latest rating is at most this:
-/// 1 or 2, you didn't find it trivial. Or while your best solution is off
-/// the reference's pace ([`Nudge`]).
+/// A problem is up for review while its latest rating is at most this: 1 or 2, you didn't find it
+/// trivial. Or while your best solution is off the reference's pace ([`Nudge`]).
 pub const REVIEW_AT_MOST: u8 = 2;
 
 /// One solve of a problem, in either mode.
@@ -205,8 +203,8 @@ impl Db {
 
     // ---- Completion & ratings ------------------------------------------------
 
-    /// Every solve of a problem, oldest first, both modes — including solves
-    /// in deleted runs (see [`Db::counts_for_runs`]).
+    /// Every solve of a problem, oldest first, both modes — including solves in deleted runs (see
+    /// [`Db::counts_for_runs`]).
     pub fn history(&self, id: &str) -> &[Solve] {
         self.solves.get(id).map_or(&[], Vec::as_slice)
     }
@@ -224,8 +222,8 @@ impl Db {
         self.history(id).iter().rev().find(|s| !s.is_run())
     }
 
-    /// Whether a completionist pass of the problem is a new solve: it has no
-    /// completionist solve yet, or it was redone since the latest one.
+    /// Whether a completionist pass of the problem is a new solve: it has no completionist solve
+    /// yet, or it was redone since the latest one.
     pub fn completionist_armed(&self, id: &str) -> bool {
         self.last_completionist_solve(id).is_none() || self.redone.contains(id)
     }
@@ -252,8 +250,8 @@ impl Db {
 
     // ---- Performance ---------------------------------------------------------
 
-    /// The best runtime and the best memory over every pass of the problem,
-    /// in either mode, each wherever it was achieved.
+    /// The best runtime and the best memory over every pass of the problem, in either mode, each
+    /// wherever it was achieved.
     pub fn best(&self, id: &str) -> Perf {
         let improved = self.improved.get(id).copied().unwrap_or_default();
         self.history(id)
@@ -289,9 +287,8 @@ impl Db {
         self.review_rating(id).is_some() || self.nudge(id).is_some()
     }
 
-    /// Those of `ids` up for review, in review order: lowest rating first,
-    /// then the ones only off the pace, then least recently solved (in either
-    /// mode), then in the order given.
+    /// Those of `ids` up for review, in review order: lowest rating first, then the ones only off
+    /// the pace, then least recently solved (in either mode), then in the order given.
     pub fn review_order<'a, S: AsRef<str>>(&self, ids: &'a [S]) -> Vec<&'a str> {
         let mut up: Vec<&str> = ids
             .iter()
@@ -309,8 +306,8 @@ impl Db {
 
     // ---- Activity ------------------------------------------------------------
 
-    /// Consecutive local days with at least one solve, ending today (or
-    /// yesterday, if nothing yet today).
+    /// Consecutive local days with at least one solve, ending today (or yesterday, if nothing yet
+    /// today).
     pub fn streak(&self, today: Date) -> u32 {
         let tz = TimeZone::system();
         let days: HashSet<Date> = self
@@ -361,8 +358,8 @@ impl Db {
         self.runs.keys().next_back().map_or(1, |id| id + 1)
     }
 
-    /// Whether a solve counts toward run stats: completionist solves and
-    /// solves in deleted runs don't.
+    /// Whether a solve counts toward run stats: completionist solves and solves in deleted runs
+    /// don't.
     pub fn counts_for_runs(&self, s: &Solve) -> bool {
         s.run
             .and_then(|r| self.runs.get(&r))
@@ -373,8 +370,8 @@ impl Db {
         self.runs.values().filter(|r| !r.deleted)
     }
 
-    /// Time of a scope (given as its current problems) in run `id`: defined
-    /// only if the run solved all of them and isn't deleted.
+    /// Time of a scope (given as its current problems) in run `id`: defined only if the run solved
+    /// all of them and isn't deleted.
     pub fn scope_time<S: AsRef<str>>(&self, id: u32, ids: &[S]) -> Option<f64> {
         let run = self.runs.get(&id).filter(|r| !r.deleted)?;
         if ids.is_empty() {
@@ -383,8 +380,8 @@ impl Db {
         ids.iter().map(|p| run.times.get(p.as_ref()).copied()).sum()
     }
 
-    /// Best time of a scope over non-deleted runs (other than `exclude`, e.g.
-    /// the run in progress when showing its splits). Ties go to the older run.
+    /// Best time of a scope over non-deleted runs (other than `exclude`, e.g. the run in progress
+    /// when showing its splits). Ties go to the older run.
     pub fn pb<S: AsRef<str>>(&self, ids: &[S], exclude: Option<u32>) -> Option<Pb> {
         self.live()
             .filter(|r| Some(r.id) != exclude)

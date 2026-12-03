@@ -1,14 +1,13 @@
-//! How long a solution's tests take and how much memory they use, against the
-//! reference solution measured the same way on the same machine. Raw numbers
-//! don't travel between machines; the ratio to the reference mostly does.
+//! How long a solution's tests take and how much memory they use, against the reference solution
+//! measured the same way on the same machine. Raw numbers don't travel between machines; the ratio
+//! to the reference mostly does.
 //!
-//! Speed never decides whether a solution passes: the test timeout only
-//! guards against hangs. A solution off the reference's pace by more than
-//! noise gets a [`Nudge`] instead.
+//! Speed never decides whether a solution passes: the test timeout only guards against hangs. A
+//! solution off the reference's pace by more than noise gets a [`Nudge`] instead.
 //!
-//! The reference is measured lazily, in the best of [`REFERENCE_RUNS`], and
-//! cached in `<cache>/reference.json`, keyed by everything the measurement
-//! depends on: gauntlet's version, rustc's, and the solution and tests.
+//! The reference is measured lazily, in the best of [`REFERENCE_RUNS`], and cached in
+//! `<cache>/reference.json`, keyed by everything the measurement depends on: gauntlet's version,
+//! rustc's, and the solution and tests.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -25,20 +24,18 @@ use crate::toolchain;
 /// Runs of the reference solution; each measure's best counts.
 pub const REFERENCE_RUNS: usize = 3;
 
-/// A nudge takes both a ratio to the reference and a gap from it: a test
-/// binary that takes 30 ms is mostly process startup, and a few MB of memory
-/// mostly the runtime itself. Every reference solution, run as if it were
-/// yours (on an M4 Max, idle and with every core busy), stayed within 3.3×
-/// and 30 ms (1.1× where the reference takes 100 ms or more), and 1.4× and
-/// 7 MB; quadratic solutions to linear problems
-/// took 75–580× and seconds longer.
+/// A nudge takes both a ratio to the reference and a gap from it: a test binary that takes 30 ms is
+/// mostly process startup, and a few MB of memory mostly the runtime itself. Every reference
+/// solution, run as if it were yours (on an M4 Max, idle and with every core busy), stayed within
+/// 3.3× and 30 ms (1.1× where the reference takes 100 ms or more), and 1.4× and 7 MB; quadratic
+/// solutions to linear problems took 75–580× and seconds longer.
 const TIME_RATIO: f64 = 2.0;
 const TIME_GAP_MS: u64 = 300;
 const MEMORY_RATIO: f64 = 2.0;
 const MEMORY_GAP: u64 = 32 << 20;
 
-/// A passing test run's measurements. Either can be missing: logs from
-/// before they were recorded, or a platform that doesn't report memory.
+/// A passing test run's measurements. Either can be missing: logs from before they were recorded,
+/// or a platform that doesn't report memory.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Perf {
     /// The tests' wall-clock runtime, in milliseconds.
@@ -148,8 +145,8 @@ impl Reference {
         }
     }
 
-    /// What a measurement is valid for: this gauntlet, this rustc, and this
-    /// solution and its tests. `None` if any of them can't be read.
+    /// What a measurement is valid for: this gauntlet, this rustc, and this solution and its tests.
+    /// `None` if any of them can't be read.
     fn key(&self) -> Option<String> {
         let rustc = toolchain::rustc_version()?;
         let mut hash = Fnv::default();
@@ -163,8 +160,8 @@ impl Reference {
         ))
     }
 
-    /// Its measurement: cached, or the best of [`REFERENCE_RUNS`], then
-    /// cached. `None` if it doesn't pass (a problem being edited).
+    /// Its measurement: cached, or the best of [`REFERENCE_RUNS`], then cached. `None` if it
+    /// doesn't pass (a problem being edited).
     pub fn measure(&self, env: &Env) -> io::Result<Option<Perf>> {
         let key = self.key();
         if let Some(cached) = read_cache(&self.cache)
@@ -224,8 +221,8 @@ fn read_cache(path: &Path) -> BTreeMap<String, Cached> {
     }
 }
 
-/// Add `id`'s measurement to the cache: written aside and renamed into
-/// place, so a reader never sees half of it.
+/// Add `id`'s measurement to the cache: written aside and renamed into place, so a reader never
+/// sees half of it.
 fn write_cache(path: &Path, id: &str, entry: Cached) -> io::Result<()> {
     let mut cache = read_cache(path);
     cache.insert(id.to_string(), entry);
