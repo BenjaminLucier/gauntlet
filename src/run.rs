@@ -53,7 +53,12 @@ impl RunState {
     /// lost: unsolved problems in order, the solved ones' recorded times.
     /// Time on unsolved problems is gone. Starts paused.
     pub fn rebuild(run: &Run) -> RunState {
-        let queue: Vec<String> = run.problems.iter().filter(|p| !run.times.contains_key(*p)).cloned().collect();
+        let queue: Vec<String> = run
+            .problems
+            .iter()
+            .filter(|p| !run.times.contains_key(*p))
+            .cloned()
+            .collect();
         let mut s = RunState::new(run.id, &run.scope, &queue);
         s.elapsed = run.times.clone();
         s.paused = true;
@@ -67,7 +72,8 @@ impl RunState {
     pub fn sync_with(&mut self, run: &Run) -> bool {
         let before = self.clone();
         self.queue.retain(|p| !run.times.contains_key(p));
-        self.elapsed.extend(run.times.iter().map(|(p, &secs)| (p.clone(), secs)));
+        self.elapsed
+            .extend(run.times.iter().map(|(p, &secs)| (p.clone(), secs)));
         self.sync_current();
         *self != before
     }
@@ -208,7 +214,10 @@ mod tests {
         s.current = "b".into();
         s.save(&path).unwrap();
         let loaded = RunState::load(&path).unwrap().unwrap();
-        assert_eq!((loaded.queue, loaded.current), (ids(&["b", "a"]), "b".to_string()));
+        assert_eq!(
+            (loaded.queue, loaded.current),
+            (ids(&["b", "a"]), "b".to_string())
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

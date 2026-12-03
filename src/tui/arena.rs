@@ -6,7 +6,9 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Style, Stylize};
 use ratatui::text::{Line, Span, Text};
-use ratatui::widgets::{Block, Clear, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, Wrap};
+use ratatui::widgets::{
+    Block, Clear, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, Wrap,
+};
 use throbber_widgets_tui::Throbber;
 
 use super::theme::{self, accent, bad, good, kv, muted, star, warn};
@@ -20,9 +22,12 @@ use crate::store::Rating;
 
 pub fn draw(app: &mut App, frame: &mut Frame, area: Rect) {
     let paused = app.in_run() && app.g.run.as_ref().is_some_and(|s| s.paused);
-    let [header, banner, output] =
-        Layout::vertical([Constraint::Length(5), Constraint::Length(u16::from(paused)), Constraint::Fill(1)])
-            .areas(area);
+    let [header, banner, output] = Layout::vertical([
+        Constraint::Length(5),
+        Constraint::Length(u16::from(paused)),
+        Constraint::Fill(1),
+    ])
+    .areas(area);
 
     draw_header(app, frame, header);
     if paused {
@@ -46,27 +51,41 @@ fn draw_header(app: &App, frame: &mut Frame, area: Rect) {
     let p = g.problem(idx);
     let width = usize::from(area.width.saturating_sub(2));
     // In a run, completionist status is beside the point.
-    let badge = (!app.in_run()).then(|| Line::from(vec![theme::status_badge(g.status(idx)), " ".into()]));
+    let badge =
+        (!app.in_run()).then(|| Line::from(vec![theme::status_badge(g.status(idx)), " ".into()]));
     let title = Line::from(vec![
         format!(" {} ", p.title).bold(),
         theme::difficulty(p.difficulty),
         format!(" · {} ", g.ws.location(idx)).fg(muted()),
     ]);
-    let title = theme::fit(title, width.saturating_sub(badge.as_ref().map_or(0, |b| b.width() + 1)));
+    let title = theme::fit(
+        title,
+        width.saturating_sub(badge.as_ref().map_or(0, |b| b.width() + 1)),
+    );
 
     let history = g.db.history(&p.id);
     let mut facts: Vec<Span> = Vec::new();
     let second = if let Some(state) = g.run.as_ref().filter(|_| app.in_run()) {
         // The clock goes last, so nothing moves as it gains a digit.
         match g.db.problem_best(&p.id, Some(state.run)) {
-            Some(pb) => facts.push(format!("best {} (run {})", fmt::secs(pb.secs), pb.run).fg(muted())),
+            Some(pb) => {
+                facts.push(format!("best {} (run {})", fmt::secs(pb.secs), pb.run).fg(muted()))
+            }
             None => facts.push("no best yet".fg(muted())),
         }
-        facts.extend(["  ·  on this problem ⏱ ".fg(muted()), fmt::secs(state.time_on(&p.id).as_secs_f64()).bold()]);
+        facts.extend([
+            "  ·  on this problem ⏱ ".fg(muted()),
+            fmt::secs(state.time_on(&p.id).as_secs_f64()).bold(),
+        ]);
         let (done, total) = g.run_progress().unwrap_or_default();
         Line::from(
-            format!("{} solved in run {} ({})", fmt::count(done, total), state.run, g.ws.scope_title(&state.scope))
-                .fg(muted()),
+            format!(
+                "{} solved in run {} ({})",
+                fmt::count(done, total),
+                state.run,
+                g.ws.scope_title(&state.scope)
+            )
+            .fg(muted()),
         )
     } else {
         let solves = history.len();
@@ -88,9 +107,19 @@ fn draw_header(app: &App, frame: &mut Frame, area: Rect) {
     // The working file, and the keys after it if there's room.
     let file = show(&g.working_file(idx));
     let keys = if app.in_run() {
-        ["p".fg(accent()).bold(), " pause  ".fg(muted()), "n".fg(accent()).bold(), " skip".fg(muted())]
+        [
+            "p".fg(accent()).bold(),
+            " pause  ".fg(muted()),
+            "n".fg(accent()).bold(),
+            " skip".fg(muted()),
+        ]
     } else {
-        ["i".fg(accent()).bold(), " info  ".fg(muted()), "h".fg(accent()).bold(), " hints".fg(muted())]
+        [
+            "i".fg(accent()).bold(),
+            " info  ".fg(muted()),
+            "h".fg(accent()).bold(),
+            " hints".fg(muted()),
+        ]
     };
     let mut file = Line::from(theme::fit_start(&file, width).fg(accent()));
     if file.width() + 3 + keys.iter().map(Span::width).sum::<usize>() <= width {
@@ -98,12 +127,17 @@ fn draw_header(app: &App, frame: &mut Frame, area: Rect) {
         file.spans.extend(keys);
     }
 
-    let mut block = Block::bordered().title(title).border_style(theme::pane_border(false));
+    let mut block = Block::bordered()
+        .title(title)
+        .border_style(theme::pane_border(false));
     if let Some(badge) = badge {
         block = block.title_top(badge.right_aligned());
     }
     let lines = [Line::from(facts), second, file].map(|l| theme::fit(l, width));
-    frame.render_widget(Paragraph::new(Text::from(Vec::from(lines))).block(block), area);
+    frame.render_widget(
+        Paragraph::new(Text::from(Vec::from(lines))).block(block),
+        area,
+    );
 }
 
 /// What to do next with a problem up for review (rated 1–2, or off the
@@ -116,15 +150,22 @@ fn review_line(app: &App) -> Line<'static> {
     let armed = g.db.completionist_armed(id);
     if let (None, Some(nudge)) = (g.db.review_rating(id), g.db.nudge(id)) {
         return Line::from(if armed {
-            vec![review, format!("fresh template. Your best solution {}.", nudge.says()).into()]
+            vec![
+                review,
+                format!("fresh template. Your best solution {}.", nudge.says()).into(),
+            ]
         } else {
-            vec![review, format!("your best solution {}. Improve it and save.", nudge.says()).into()]
+            vec![
+                review,
+                format!("your best solution {}. Improve it and save.", nudge.says()).into(),
+            ]
         });
     }
     match g.db.latest_rating(id) {
-        Some(_) if g.db.up_for_review(id) && armed => {
-            Line::from(vec![review, "fresh template. Pass the tests, then rate it again.".into()])
-        }
+        Some(_) if g.db.up_for_review(id) && armed => Line::from(vec![
+            review,
+            "fresh template. Pass the tests, then rate it again.".into(),
+        ]),
         Some(r) if g.db.up_for_review(id) => Line::from(vec![
             "↻ Review: ".fg(warn()).bold(),
             "you rated it ".into(),
@@ -134,8 +175,11 @@ fn review_line(app: &App) -> Line<'static> {
             " for a fresh template, solve it again, rate it again.".into(),
         ]),
         Some(r) if g.review => {
-            let mut spans =
-                vec!["✓ Reviewed: ".fg(good()).bold(), "now ".into(), r.label().fg(theme::rating_color(Some(r)))];
+            let mut spans = vec![
+                "✓ Reviewed: ".fg(good()).bold(),
+                "now ".into(),
+                r.label().fg(theme::rating_color(Some(r))),
+            ];
             spans.extend(match g.next_up() {
                 Some(_) => vec![". ".into(), key("u"), " for the next one.".into()],
                 None => vec![". That was the last one up for review.".into()],
@@ -152,7 +196,9 @@ fn draw_output(app: &mut App, frame: &mut Frame, area: Rect) {
         Some(Verdict::Passed(n)) => format!(" ✓ {n} passed ").fg(good()).bold(),
         // Exited early, or ran nothing.
         Some(Verdict::Failed { failed: 0, .. }) => " ✗ no test result ".fg(bad()).bold(),
-        Some(Verdict::Failed { passed, failed }) => format!(" ✗ {failed} failed, {passed} passed ").fg(bad()).bold(),
+        Some(Verdict::Failed { passed, failed }) => format!(" ✗ {failed} failed, {passed} passed ")
+            .fg(bad())
+            .bold(),
         Some(Verdict::CompileError) => " ✗ doesn't compile ".fg(bad()).bold(),
         Some(Verdict::Timeout) => " ✗ timed out ".fg(bad()).bold(),
         Some(Verdict::NotStarted) => " not started ".fg(warn()).bold(),
@@ -160,7 +206,10 @@ fn draw_output(app: &mut App, frame: &mut Frame, area: Rect) {
         Some(Verdict::Lint { clean: false }) => " suggestions ".fg(warn()).bold(),
     };
     let mut block = Block::bordered()
-        .title(Line::from(vec![format!(" {} ", app.output_title).bold(), verdict]))
+        .title(Line::from(vec![
+            format!(" {} ", app.output_title).bold(),
+            verdict,
+        ]))
         .border_style(theme::pane_border(false));
     if let Some(label) = app.busy {
         let throbber = Throbber::default()
@@ -175,14 +224,23 @@ fn draw_output(app: &mut App, frame: &mut Frame, area: Rect) {
     text.lines.extend(app.output.lines.iter().cloned());
     let lines = text.lines.len();
     let max_scroll = lines.saturating_sub(inner.height as usize);
-    app.output_scroll = app.output_scroll.min(u16::try_from(max_scroll).unwrap_or(u16::MAX));
+    app.output_scroll = app
+        .output_scroll
+        .min(u16::try_from(max_scroll).unwrap_or(u16::MAX));
     frame.render_widget(
-        Paragraph::new(text).wrap(Wrap { trim: false }).scroll((app.output_scroll, 0)).block(block),
+        Paragraph::new(text)
+            .wrap(Wrap { trim: false })
+            .scroll((app.output_scroll, 0))
+            .block(block),
         area,
     );
     if lines > inner.height as usize {
         let mut state = ScrollbarState::new(max_scroll).position(app.output_scroll as usize);
-        frame.render_stateful_widget(Scrollbar::new(ScrollbarOrientation::VerticalRight), area, &mut state);
+        frame.render_stateful_widget(
+            Scrollbar::new(ScrollbarOrientation::VerticalRight),
+            area,
+            &mut state,
+        );
     }
 }
 
@@ -191,12 +249,20 @@ fn draw_output(app: &mut App, frame: &mut Frame, area: Rect) {
 /// they're off its pace. Columns are fixed, so nothing moves when the
 /// reference arrives.
 fn perf_lines(app: &App) -> Vec<Line<'static>> {
-    let Some(mine) = app.perf.filter(|_| matches!(app.verdict, Some(Verdict::Passed(_)))) else {
+    let Some(mine) = app
+        .perf
+        .filter(|_| matches!(app.verdict, Some(Verdict::Passed(_))))
+    else {
         return Vec::new();
     };
     let reference = app.g.db.reference(&app.g.problem(app.idx).id);
     let nudge = reference.and_then(|r| Nudge::of(mine, r));
-    let row = |label: &str, mine: Option<u64>, theirs: Option<u64>, show: fn(u64) -> String, off: bool, says| {
+    let row = |label: &str,
+               mine: Option<u64>,
+               theirs: Option<u64>,
+               show: fn(u64) -> String,
+               off: bool,
+               says| {
         let mut spans = vec![format!(" {label:<8}").fg(muted()), show(mine?).bold()];
         if let (Some(theirs), Some(ratio)) = (theirs, perf::ratio(mine, theirs)) {
             let colour = if off { warn() } else { muted() };
@@ -213,7 +279,14 @@ fn perf_lines(app: &App) -> Vec<Line<'static>> {
     };
     let (slower, hungrier) = nudge.map_or((false, false), |n| (n.slower, n.hungrier));
     let mut lines: Vec<Line> = [
-        row("Tests", mine.ms, reference.and_then(|r| r.ms), fmt::runtime, slower, "could probably be faster"),
+        row(
+            "Tests",
+            mine.ms,
+            reference.and_then(|r| r.ms),
+            fmt::runtime,
+            slower,
+            "could probably be faster",
+        ),
         row(
             "Memory",
             mine.bytes,
@@ -246,7 +319,12 @@ pub fn nudge_toast(mine: Perf, reference: Option<Perf>) -> Option<Line<'static>>
     let ratio = fmt::ratio(ratio);
     Some(Line::from(vec![
         "▲ ".fg(warn()),
-        format!("{} the reference's {what}: it {}", ratio.trim_start(), nudge.says()).fg(muted()),
+        format!(
+            "{} the reference's {what}: it {}",
+            ratio.trim_start(),
+            nudge.says()
+        )
+        .fg(muted()),
     ]))
 }
 
@@ -257,10 +335,18 @@ fn draw_toasts(app: &App, frame: &mut Frame, area: Rect) {
     }
     let lines: Vec<Line> = app.toasts.iter().map(|(l, _)| l.clone()).collect();
     let width = lines.iter().map(Line::width).max().unwrap_or(0) + 4;
-    let width = u16::try_from(width).unwrap_or(u16::MAX).min(area.width.saturating_sub(2));
-    let height = u16::try_from(lines.len() + 2).unwrap_or(u16::MAX).min(area.height.saturating_sub(1));
-    let rect =
-        Rect { x: area.right().saturating_sub(width + 1), y: area.bottom().saturating_sub(height + 1), width, height };
+    let width = u16::try_from(width)
+        .unwrap_or(u16::MAX)
+        .min(area.width.saturating_sub(2));
+    let height = u16::try_from(lines.len() + 2)
+        .unwrap_or(u16::MAX)
+        .min(area.height.saturating_sub(1));
+    let rect = Rect {
+        x: area.right().saturating_sub(width + 1),
+        y: area.bottom().saturating_sub(height + 1),
+        width,
+        height,
+    };
     frame.render_widget(Clear, rect);
     let block = Block::bordered()
         .title(" Splits ".fg(star()).bold())
@@ -273,15 +359,25 @@ fn draw_toasts(app: &App, frame: &mut Frame, area: Rect) {
 /// previous best, or `  first time` without one.
 pub fn versus(ahead_by: Option<f64>) -> Vec<Span<'static>> {
     match ahead_by {
-        Some(a) if a > 0.0 => vec![format!("  {} ", fmt::delta(-a)).fg(good()).bold(), "★ new best".fg(star())],
-        Some(a) => vec![format!("  {} ", fmt::delta(-a)).fg(bad()).bold(), "behind".fg(muted())],
+        Some(a) if a > 0.0 => vec![
+            format!("  {} ", fmt::delta(-a)).fg(good()).bold(),
+            "★ new best".fg(star()),
+        ],
+        Some(a) => vec![
+            format!("  {} ", fmt::delta(-a)).fg(bad()).bold(),
+            "behind".fg(muted()),
+        ],
         None => vec!["  first time".fg(muted())],
     }
 }
 
 /// `Pure DSA · Trees  12:03  -0:41 ★ new best`
 pub fn split_line(title: &str, split: &Split) -> Line<'static> {
-    let mut spans = vec!["◆ ".fg(star()), title.to_string().bold(), format!("  {}", fmt::secs(split.secs)).bold()];
+    let mut spans = vec![
+        "◆ ".fg(star()),
+        title.to_string().bold(),
+        format!("  {}", fmt::secs(split.secs)).bold(),
+    ];
     spans.extend(versus(split.ahead_by()));
     Line::from(spans)
 }
@@ -316,13 +412,24 @@ pub fn draw_confirm_redo(app: &App, frame: &mut Frame) {
     let file = show(&app.g.working_file(app.idx));
     let lines = vec![
         Line::default(),
-        Line::from(vec!["  Overwrite ".bold(), file.fg(accent()), " with".bold()]),
+        Line::from(vec![
+            "  Overwrite ".bold(),
+            file.fg(accent()),
+            " with".bold(),
+        ]),
         Line::from("  a fresh template? Your code there is gone (not archived).".bold()),
         Line::from("  Passing it again counts as another solve, with a rating.".fg(muted())),
         Line::default(),
-        Line::from(vec!["  [x]".fg(accent()).bold(), " redo   ".into(), "any other key".fg(muted()), " cancel".into()]),
+        Line::from(vec![
+            "  [x]".fg(accent()).bold(),
+            " redo   ".into(),
+            "any other key".fg(muted()),
+            " cancel".into(),
+        ]),
     ];
-    let block = Block::bordered().title(" Redo? ".fg(warn()).bold()).border_style(Style::new().fg(warn()));
+    let block = Block::bordered()
+        .title(" Redo? ".fg(warn()).bold())
+        .border_style(Style::new().fg(warn()));
     frame.render_widget(Paragraph::new(lines).block(block), area);
 }
 
@@ -336,19 +443,41 @@ pub fn draw_run_over(over: &RunOver, app: &App, frame: &mut Frame) {
     let mut lines = vec![
         Line::default(),
         kv("  Scope", g.ws.scope_title(&over.scope).bold()),
-        kv("  Total", Line::from(vec![fmt::secs(total).bold(), format!("  over {count} problems").fg(muted())])),
+        kv(
+            "  Total",
+            Line::from(vec![
+                fmt::secs(total).bold(),
+                format!("  over {count} problems").fg(muted()),
+            ]),
+        ),
     ];
     let (last, secs) = &over.last;
-    let last_title = g.idx_of(last).map_or(last.clone(), |i| g.problem(i).title.clone());
-    lines.push(kv("  Last solve", Line::from(vec![last_title.into(), format!("  {}", fmt::secs(*secs)).bold()])));
+    let last_title = g
+        .idx_of(last)
+        .map_or(last.clone(), |i| g.problem(i).title.clone());
+    lines.push(kv(
+        "  Last solve",
+        Line::from(vec![
+            last_title.into(),
+            format!("  {}", fmt::secs(*secs)).bold(),
+        ]),
+    ));
     lines.push(Line::default());
-    lines.push(Line::from("  Splits vs your PBs from other runs".fg(muted())));
+    lines.push(Line::from(
+        "  Splits vs your PBs from other runs".fg(muted()),
+    ));
     let scopes = g.scopes_within(&over.scope);
     let mut shown = 0;
     for scope in &scopes {
-        let Some(time) = g.scope_time(over.run, scope) else { continue };
+        let Some(time) = g.scope_time(over.run, scope) else {
+            continue;
+        };
         let pb = g.db.pb(&g.scope_ids(scope), Some(over.run));
-        let split = Split { scope: scope.clone(), secs: time, pb };
+        let split = Split {
+            scope: scope.clone(),
+            secs: time,
+            pb,
+        };
         let mut line = split_line(&g.ws.scope_title(scope), &split);
         line.spans.insert(0, "  ".into());
         lines.push(line);
@@ -378,7 +507,9 @@ pub fn not_started_text(in_run: bool, file: &str) -> Text<'static> {
         Line::default(),
         Line::from("  Not started yet.".fg(warn()).bold()),
         Line::default(),
-        Line::from(format!("  Open this file in your editor, replace each {SENTINEL}, and save:")),
+        Line::from(format!(
+            "  Open this file in your editor, replace each {SENTINEL}, and save:"
+        )),
         Line::from(vec!["    ".into(), file.to_string().fg(accent())]),
         Line::from("  The tests run again every time you save."),
         Line::default(),

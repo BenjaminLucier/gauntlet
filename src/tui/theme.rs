@@ -143,7 +143,9 @@ fn ink_on(f: &FlavorColors, c: catppuccin::Color, ratio: f64) -> Color {
             [0, 1, 2].map(|i| from[i] + (to[i] - from[i]) * t)
         })
         .find(|&mix| contrast(mix, rgb(f.base)).min(contrast(mix, rgb(f.mantle))) >= ratio)
-        .map_or(f.text.into(), |[r, g, b]| Color::Rgb(r.round() as u8, g.round() as u8, b.round() as u8))
+        .map_or(f.text.into(), |[r, g, b]| {
+            Color::Rgb(r.round() as u8, g.round() as u8, b.round() as u8)
+        })
 }
 
 /// `c` made readable as text in the current flavour.
@@ -156,7 +158,11 @@ fn contrast(a: [f64; 3], b: [f64; 3]) -> f64 {
     let luminance = |c: [f64; 3]| {
         let [r, g, b] = c.map(|v| {
             let v = v / 255.0;
-            if v <= 0.039_28 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+            if v <= 0.039_28 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
         });
         0.2126 * r + 0.7152 * g + 0.0722 * b
     };
@@ -227,7 +233,11 @@ pub fn canvas() -> Style {
 
 /// Border style for a pane, depending on whether it has focus.
 pub fn pane_border(focused: bool) -> Style {
-    if focused { Style::new().fg(focus()) } else { Style::new().fg(border()) }
+    if focused {
+        Style::new().fg(focus())
+    } else {
+        Style::new().fg(border())
+    }
 }
 
 /// A label on a block of `colour`: the active tab, a status badge.
@@ -239,7 +249,11 @@ pub fn badge(colour: Color) -> Style {
 /// The selected row of a list or table: a highlight bar when focused,
 /// underlined accent when focus is elsewhere.
 pub fn selected(focused: bool) -> Style {
-    if focused { Style::new().bg(selection()).bold() } else { Style::new().fg(accent()).bold().underlined() }
+    if focused {
+        Style::new().bg(selection()).bold()
+    } else {
+        Style::new().fg(accent()).bold().underlined()
+    }
 }
 
 /// `NO_COLOR`: strip every colour from a drawn frame, keeping what the
@@ -338,7 +352,11 @@ pub fn fit_start(text: &str, width: usize) -> String {
         tail.push(c);
     }
     let tail: String = tail.into_iter().rev().collect();
-    if width == 0 { tail } else { format!("…{tail}") }
+    if width == 0 {
+        tail
+    } else {
+        format!("…{tail}")
+    }
 }
 
 // ── widgets ──────────────────────────────────────────────────────────────
@@ -393,14 +411,21 @@ pub fn kv<'a>(label: &str, value: impl Into<Line<'a>>) -> Line<'a> {
 pub fn popup(frame: &mut Frame, width: u16, height: u16) -> Rect {
     let area = centered(frame.area(), width, height);
     frame.render_widget(Clear, area);
-    frame.render_widget(Block::new().style(Style::new().fg(text()).bg(mantle())), area);
+    frame.render_widget(
+        Block::new().style(Style::new().fg(text()).bg(mantle())),
+        area,
+    );
     area
 }
 
 /// A `width` × `height` rectangle centred in `area` (clamped to fit).
 pub fn centered(area: Rect, width: u16, height: u16) -> Rect {
-    let [row] = Layout::vertical([Constraint::Length(height.min(area.height))]).flex(Flex::Center).areas(area);
-    let [rect] = Layout::horizontal([Constraint::Length(width.min(area.width))]).flex(Flex::Center).areas(row);
+    let [row] = Layout::vertical([Constraint::Length(height.min(area.height))])
+        .flex(Flex::Center)
+        .areas(area);
+    let [rect] = Layout::horizontal([Constraint::Length(width.min(area.width))])
+        .flex(Flex::Center)
+        .areas(row);
     rect
 }
 
@@ -429,7 +454,9 @@ mod tests {
                 Color::Rgb(r, g, b) => [r, g, b].map(f64::from),
                 other => panic!("{other:?}"),
             };
-            let text = [p.text, p.subtext, p.muted, p.accent, p.good, p.warn, p.bad, p.star, p.hint, p.cool];
+            let text = [
+                p.text, p.subtext, p.muted, p.accent, p.good, p.warn, p.bad, p.star, p.hint, p.cool,
+            ];
             for (i, c) in text.into_iter().enumerate() {
                 for bg in [p.base, p.mantle] {
                     let ratio = contrast(rgb(c), rgb(bg));

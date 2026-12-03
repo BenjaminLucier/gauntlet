@@ -21,6 +21,7 @@ use std::process::ExitCode;
 use std::sync::Mutex;
 
 use anyhow::{Context, Result};
+use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 
 use crate::core::Gauntlet;
 use crate::dirs::{Dirs, show};
@@ -32,9 +33,16 @@ use crate::ui::*;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Where the data directory is, in the platform's terms.
-const DATA_HOME: &str = if cfg!(windows) { r"%APPDATA%\gauntlet" } else { "$XDG_DATA_HOME/gauntlet" };
-const LOG_HOME: &str =
-    if cfg!(windows) { r"%LOCALAPPDATA%\gauntlet\gauntlet.log" } else { "$XDG_STATE_HOME/gauntlet/gauntlet.log" };
+const DATA_HOME: &str = if cfg!(windows) {
+    r"%APPDATA%\gauntlet"
+} else {
+    "$XDG_DATA_HOME/gauntlet"
+};
+const LOG_HOME: &str = if cfg!(windows) {
+    r"%LOCALAPPDATA%\gauntlet\gauntlet.log"
+} else {
+    "$XDG_STATE_HOME/gauntlet/gauntlet.log"
+};
 
 /// The help text. `dirs` fills in where things are, if it could be worked out.
 fn usage(dirs: Option<&Dirs>) -> String {
@@ -43,7 +51,14 @@ fn usage(dirs: Option<&Dirs>) -> String {
     fn builtin(d: &Dirs) -> String {
         format!("built in, extracted to {}", show(&d.cache.join("content")))
     }
-    let content = at(|d| d.content_override.as_ref().map_or_else(|| builtin(d), |c| show(c)), "built in");
+    let content = at(
+        |d| {
+            d.content_override
+                .as_ref()
+                .map_or_else(|| builtin(d), |c| show(c))
+        },
+        "built in",
+    );
     let log = at(|d| show(&d.log_file()), LOG_HOME);
     format!(
         "gauntlet {VERSION} — 128 practice problems that take you from knowing Rust to being fluent in
@@ -65,7 +80,7 @@ USAGE:
                                  finished run; their times and PBs are kept
   gauntlet stats [scope]         straight to the stats
   gauntlet reset                 delete your working files, runs and every event
-  gauntlet --version · --help
+  gauntlet --version · --help · <command> --help
 
   Everything else happens inside: press ? for keys. --yes (-y) skips confirmations.
   Open your data directory in your editor: its rust-project.json gives rust-analyzer
@@ -90,17 +105,85 @@ MAINTAINERS (in a checkout; cargo run reads content/ and keeps its data under ta
 const INDEX_START: &str = "<!-- problems:start -->";
 const INDEX_END: &str = "<!-- problems:end -->";
 
-/// Every flag any command takes.
-const FLAGS: [&str; 8] = ["--yes", "-y", "--delete", "--clean", "--help", "-h", "--version", "-V"];
+/// The command line. Its top-level `--help` is the hand-written [`usage`],
+/// which also says where this machine keeps things; each command's own
+/// `--help` comes from the doc comments here.
+#[derive(Parser)]
+#[command(name = "gauntlet", version)]
+struct Cli {
+    #[command(subcommand)]
+    command: Option<Command>,
+    /// Completionist mode over a section or problem; a part of one name works too.
+    scope: Option<String>,
+    /// Skip confirmations.
+    #[arg(short, long, global = true)]
+    yes: bool,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Completionist mode over the problems up for review: those you last rated 1 or 2, then
+    /// those whose best solution is well off the reference solution's runtime or memory.
+    Review {
+        /// A section or problem; a part of one name works too.
+        scope: Option<String>,
+    },
+    /// Start a timed run over a scope, or resume the run in progress.
+    Run(RunArgs),
+    /// Straight to the stats.
+    Stats {
+        /// A section or problem; a part of one name works too.
+        scope: Option<String>,
+    },
+    /// Delete your working files, runs and every event.
+    Reset,
+    /// Maintainers: the reference solution passes, the template is untouched, both are
+    /// clippy-clean.
+    Check {
+        /// A section or problem; a part of one name works too.
+        scope: Option<String>,
+    },
+    /// Maintainers: regenerate the problem index in ./README.md.
+    Readme,
+    /// Print one frame of the TUI as text: `[run-]<arena|info|stats> [keys] [WxH]`.
+    /// `run-…` resumes the run in progress first (and pauses it after).
+    #[command(name = "__snapshot", hide = true)]
+    Snapshot {
+        which: Option<String>,
+        #[arg(allow_hyphen_values = true)]
+        keys: Option<String>,
+        size: Option<String>,
+    },
+}
+
+/// `gauntlet run [scope] | --delete | --clean [n]`: one of the three.
+#[derive(Args)]
+#[group(multiple = false)]
+struct RunArgs {
+    /// A section or problem (default: everything); a part of one name works too.
+    scope: Option<String>,
+    /// Abandon the run in progress and delete its files.
+    #[arg(long)]
+    delete: bool,
+    /// Delete the saved code of finished run N, or of every finished run (PBs are kept).
+    #[arg(long, value_name = "N")]
+    clean: Option<Option<u32>>,
+}
 
 fn main() -> Result<ExitCode> {
     // The plain-text output is coloured with escape codes, which the
     // Windows console shows as such unless asked not to.
     #[cfg(windows)]
     let _ = ratatui::crossterm::ansi_support::supports_ansi();
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match run(&args) {
-        Ok(ok) => Ok(if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }),
+    let help = usage(Dirs::from_env().ok().as_ref());
+    let matches = Cli::command().override_help(help).get_matches();
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    match run(cli) {
+        Ok(ok) => Ok(if ok {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        }),
         // Not a bug: one plain line.
         Err(e) if e.chain().any(|c| c.is::<UserError>()) => {
             eprintln!("gauntlet: {e:#}");
@@ -110,58 +193,54 @@ fn main() -> Result<ExitCode> {
     }
 }
 
-fn run(args: &[String]) -> Result<bool> {
-    let flag = |f: &str| args.iter().any(|a| a == f);
-    if let Some(bad) = args.iter().find(|a| a.starts_with('-') && !FLAGS.contains(&a.as_str())) {
-        return Err(user(format!("unknown option {bad:?} (see gauntlet --help)")));
-    }
-    if flag("--version") || flag("-V") {
-        println!("gauntlet {VERSION}");
-        return Ok(true);
-    }
-    let command = args.first().map(String::as_str);
-    if flag("--help") || flag("-h") || command == Some("help") {
-        println!("{}", usage(Dirs::from_env().ok().as_ref()));
-        return Ok(true);
-    }
-
+fn run(cli: Cli) -> Result<bool> {
     let dirs = Dirs::from_env()?;
     init_logging(&dirs);
-    let arg = args.get(1).map(String::as_str).filter(|a| !a.starts_with('-'));
-    let yes = flag("--yes") || flag("-y");
+    let yes = cli.yes;
     // One gauntlet at a time on a data directory, for anything that may write to it.
-    let mut lock = match command {
-        Some("check" | "readme") => None,
+    let mut lock = match cli.command {
+        Some(Command::Check { .. } | Command::Readme) => None,
         _ => Some(dirs::lock(&dirs.data)?),
     };
 
-    let ok = match command {
-        None => tui_session(Gauntlet::completionist(None)?, tui::Tab::Arena)?,
-        Some("run") => run_command(&args[1..], yes)?,
-        Some("review") => review(Gauntlet::review(arg)?, arg, |g| tui_session(g, tui::Tab::Arena))?,
-        Some("stats") => tui_session(Gauntlet::completionist(arg)?, tui::Tab::Stats)?,
-        Some("reset") => reset(&dirs, yes, lock.take().expect("taken above"))?,
-        Some("check") => {
+    let ok = match cli.command {
+        None => tui_session(
+            Gauntlet::completionist(cli.scope.as_deref())?,
+            tui::Tab::Arena,
+        )?,
+        Some(Command::Run(args)) => run_command(args, yes)?,
+        Some(Command::Review { scope }) => {
+            let scope = scope.as_deref();
+            review(Gauntlet::review(scope)?, scope, |g| {
+                tui_session(g, tui::Tab::Arena)
+            })?
+        }
+        Some(Command::Stats { scope }) => {
+            tui_session(Gauntlet::completionist(scope.as_deref())?, tui::Tab::Stats)?
+        }
+        Some(Command::Reset) => reset(&dirs, yes, lock.take().expect("taken above"))?,
+        Some(Command::Check { scope }) => {
             toolchain::require_rustc()?;
             toolchain::require_clippy()?;
             let ws = Workspace::discover()?;
-            let idxs = match arg {
+            let idxs = match scope.as_deref() {
                 None => (0..ws.problems.len()).collect(),
                 Some(q) => ws.select_many(q)?,
             };
             if idxs.is_empty() {
-                return Err(user(format!("no problems to check in {}", show(&ws.roots.content))));
+                return Err(user(format!(
+                    "no problems to check in {}",
+                    show(&ws.roots.content)
+                )));
             }
             check(&ws, &idxs)?
         }
-        Some("readme") => write_readme_index(&dirs)?,
-        Some("__snapshot") => {
-            // gauntlet __snapshot [run-]<arena|info|stats> [keys] [WxH]
-            // `run-…` resumes the run in progress first (and pauses it after).
-            let which = arg.unwrap_or_default();
+        Some(Command::Readme) => write_readme_index(&dirs)?,
+        Some(Command::Snapshot { which, keys, size }) => {
+            let which = which.unwrap_or_default();
             let (run, which) = match which.strip_prefix("run-") {
                 Some(rest) => (true, rest),
-                None => (false, which),
+                None => (false, which.as_str()),
             };
             let tab = match which {
                 "stats" => tui::Tab::Stats,
@@ -169,17 +248,17 @@ fn run(args: &[String]) -> Result<bool> {
                 _ => tui::Tab::Arena,
             };
             toolchain::require_rustc()?;
-            let keys = args.get(2).map_or("", String::as_str);
-            let (w, h) = args
-                .get(3)
+            let (w, h) = size
+                .as_deref()
                 .and_then(|s| s.split_once('x'))
                 .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
                 .unwrap_or((120, 40));
-            print!("{}", tui::snapshot(tab, w, h, keys, run)?);
+            print!(
+                "{}",
+                tui::snapshot(tab, w, h, keys.as_deref().unwrap_or(""), run)?
+            );
             true
         }
-        // Anything else is a scope; the workspace says whether it matches.
-        Some(scope) => tui_session(Gauntlet::completionist(Some(scope))?, tui::Tab::Arena)?,
     };
     Ok(ok)
 }
@@ -195,7 +274,11 @@ fn tui_session(mut g: Gauntlet, tab: tui::Tab) -> Result<bool> {
 
 /// `gauntlet review [scope]`: `open` the review session, unless there's
 /// nothing to review: then say so, and what review is, and succeed.
-fn review(g: Gauntlet, scope: Option<&str>, open: impl FnOnce(Gauntlet) -> Result<bool>) -> Result<bool> {
+fn review(
+    g: Gauntlet,
+    scope: Option<&str>,
+    open: impl FnOnce(Gauntlet) -> Result<bool>,
+) -> Result<bool> {
     if !g.view.is_empty() {
         return open(g);
     }
@@ -212,11 +295,10 @@ fn review(g: Gauntlet, scope: Option<&str>, open: impl FnOnce(Gauntlet) -> Resul
 }
 
 /// `gauntlet run [scope] | --delete | --clean [n]`
-fn run_command(args: &[String], yes: bool) -> Result<bool> {
+fn run_command(args: RunArgs, yes: bool) -> Result<bool> {
     let mut g = Gauntlet::load()?;
-    let rest: Vec<&str> = args.iter().map(String::as_str).filter(|a| !matches!(*a, "--yes" | "-y")).collect();
-    match rest.as_slice() {
-        ["--delete"] => {
+    match args {
+        RunArgs { delete: true, .. } => {
             let Some(state) = &g.run else {
                 println!("No run in progress.");
                 return Ok(false);
@@ -243,23 +325,15 @@ fn run_command(args: &[String], yes: bool) -> Result<bool> {
             println!("Run {run} deleted.");
             Ok(true)
         }
-        ["--clean"] => clean_runs(&g, None, yes),
-        ["--clean", n] => {
-            let n = n.parse().map_err(|_| user("--clean takes a run number, e.g. `gauntlet run --clean 3`"))?;
-            clean_runs(&g, Some(n), yes)
-        }
-        [] => {
+        RunArgs {
+            clean: Some(run), ..
+        } => clean_runs(&g, run, yes),
+        RunArgs { scope, .. } => {
             // Before the run starts: it couldn't be tested.
             toolchain::require_rustc()?;
-            g.start_or_resume_run(None)?;
+            g.start_or_resume_run(scope.as_deref())?;
             tui_session(g, tui::Tab::Arena)
         }
-        [scope] if !scope.starts_with('-') => {
-            toolchain::require_rustc()?;
-            g.start_or_resume_run(Some(scope))?;
-            tui_session(g, tui::Tab::Arena)
-        }
-        _ => Err(user("usage: gauntlet run [scope] | --delete | --clean [n] (see gauntlet --help)")),
     }
 }
 
@@ -301,7 +375,11 @@ fn init_logging(dirs: &Dirs) {
     if fs::create_dir_all(&dirs.state).is_err() {
         return;
     }
-    let Ok(file) = fs::OpenOptions::new().create(true).append(true).open(dirs.log_file()) else {
+    let Ok(file) = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dirs.log_file())
+    else {
         return;
     };
     let level = match std::env::var("GAUNTLET_LOG").as_deref() {
@@ -309,7 +387,11 @@ fn init_logging(dirs: &Dirs) {
         Ok("debug") => tracing::Level::DEBUG,
         _ => tracing::Level::INFO,
     };
-    tracing_subscriber::fmt().with_writer(Mutex::new(file)).with_ansi(false).with_max_level(level).init();
+    tracing_subscriber::fmt()
+        .with_writer(Mutex::new(file))
+        .with_ansi(false)
+        .with_max_level(level)
+        .init();
 }
 
 fn confirm(prompt: &str, expected: &str) -> io::Result<bool> {
@@ -337,7 +419,8 @@ fn reset(dirs: &Dirs, yes: bool, lock: dirs::Lock) -> Result<bool> {
         println!("Nothing changed.");
         return Ok(false);
     }
-    let removed = dirs::reset(&dirs.data, &dirs.build_dir(), lock).with_context(|| format!("resetting {data}"))?;
+    let removed = dirs::reset(&dirs.data, &dirs.build_dir(), lock)
+        .with_context(|| format!("resetting {data}"))?;
     if removed.is_empty() {
         println!("Nothing to reset in {data}.");
     } else {
@@ -363,15 +446,30 @@ fn check(ws: &Workspace, idxs: &[usize]) -> Result<bool> {
         let (solution, template) = (p.solution(), p.template());
         let solution_code = p.solution_code().unwrap_or_default();
         let template_code = p.template_code().unwrap_or_default();
-        let solution_code = Code { file: &solution, source: &solution_code, tests: &tests };
-        let template_code = Code { file: &template, source: &template_code, tests: &tests };
+        let solution_code = Code {
+            file: &solution,
+            source: &solution_code,
+            tests: &tests,
+        };
+        let template_code = Code {
+            file: &template,
+            source: &template_code,
+            tests: &tests,
+        };
         if problems_here.is_empty() {
             match env.run_tests(&format!("{}-solution", p.id), &solution_code, true) {
                 Ok(sol) => match &sol.outcome {
-                    Outcome::Passed(_) if sol.runtime > env.timeout / 5 => problems_here
-                        .push(format!("{SOLUTION} tests are slow ({})", fmt::runtime(sol.runtime.as_millis() as u64))),
+                    Outcome::Passed(_) if sol.runtime > env.timeout / 5 => {
+                        problems_here.push(format!(
+                            "{SOLUTION} tests are slow ({})",
+                            fmt::runtime(sol.runtime.as_millis() as u64)
+                        ))
+                    }
                     Outcome::Passed(_) => {}
-                    other => problems_here.push(format!("{SOLUTION}:\n{}", render_outcome(other, env.timeout))),
+                    other => problems_here.push(format!(
+                        "{SOLUTION}:\n{}",
+                        render_outcome(other, env.timeout)
+                    )),
                 },
                 Err(e) => problems_here.push(format!("{SOLUTION}: couldn't run the tests: {e}")),
             }
@@ -387,22 +485,31 @@ fn check(ws: &Workspace, idxs: &[usize]) -> Result<bool> {
             for (label, code) in [(SOLUTION, &solution_code), (TEMPLATE, &template_code)] {
                 match env.lint(&format!("{}-{label}-lint", p.id), code, true, true) {
                     Ok(lint) if lint.clean => {}
-                    Ok(lint) => problems_here.push(format!("{label} has clippy warnings:\n{}", lint.output)),
+                    Ok(lint) => {
+                        problems_here.push(format!("{label} has clippy warnings:\n{}", lint.output))
+                    }
                     Err(e) => problems_here.push(format!("{label}: couldn't run clippy: {e}")),
                 }
             }
         }
         for file in REQUIRED_FILES {
-            let text = fs::read_to_string(p.dir.join(file)).unwrap_or_default().to_lowercase();
+            let text = fs::read_to_string(p.dir.join(file))
+                .unwrap_or_default()
+                .to_lowercase();
             if text.contains("leetcode") || text.contains("neetcode") {
                 problems_here.push(format!("{file} mentions LeetCode/NeetCode"));
             }
         }
         if !ws.section_of(p).drill && p.complexity.is_empty() {
-            problems_here.push("problem.toml needs a complexity (its section isn't a drill)".into());
+            problems_here
+                .push("problem.toml needs a complexity (its section isn't a drill)".into());
         }
         let header = p.template_header();
-        let first = fs::read_to_string(p.template()).unwrap_or_default().lines().next().map(str::to_string);
+        let first = fs::read_to_string(p.template())
+            .unwrap_or_default()
+            .lines()
+            .next()
+            .map(str::to_string);
         if p.template().is_file() && first.as_deref() != Some(header.as_str()) {
             problems_here.push(format!("{TEMPLATE} line 1 should be exactly:\n{header}"));
         }
@@ -423,7 +530,10 @@ fn check(ws: &Workspace, idxs: &[usize]) -> Result<bool> {
     if failures.is_empty() {
         println!("\n{GREEN}All checks passed.{RESET}");
     } else {
-        println!("\n{RED}{} problem(s) need attention.{RESET}", failures.len());
+        println!(
+            "\n{RED}{} problem(s) need attention.{RESET}",
+            failures.len()
+        );
     }
     Ok(failures.is_empty())
 }
@@ -442,11 +552,22 @@ fn write_readme_index(dirs: &Dirs) -> Result<bool> {
     let path = here.join("README.md");
     let text = fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
     let (Some(a), Some(b)) = (text.find(INDEX_START), text.find(INDEX_END)) else {
-        return Err(user(format!("{} needs {INDEX_START} and {INDEX_END} markers", path.display())));
+        return Err(user(format!(
+            "{} needs {INDEX_START} and {INDEX_END} markers",
+            path.display()
+        )));
     };
-    let updated = format!("{}{INDEX_START}\n\n{}\n{}", &text[..a], render_index(&ws, &here), &text[b..]);
+    let updated = format!(
+        "{}{INDEX_START}\n\n{}\n{}",
+        &text[..a],
+        render_index(&ws, &here),
+        &text[b..]
+    );
     fs::write(&path, updated)?;
-    println!("Updated the problem index in README.md ({} problems).", ws.problems.len());
+    println!(
+        "Updated the problem index in README.md ({} problems).",
+        ws.problems.len()
+    );
     Ok(true)
 }
 
@@ -456,11 +577,51 @@ mod tests {
     use crate::perf::Perf;
     use crate::problem::tests::sample;
 
+    fn parse(args: &[&str]) -> Result<Cli, clap::Error> {
+        Cli::try_parse_from(std::iter::once("gauntlet").chain(args.iter().copied()))
+    }
+
+    #[test]
+    fn the_command_line_is_well_formed() {
+        Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn a_bare_word_is_a_scope_and_a_command_name_is_a_command() {
+        let cli = parse(&["trees"]).unwrap();
+        assert!(cli.command.is_none());
+        assert_eq!(cli.scope.as_deref(), Some("trees"));
+        let cli = parse(&["-y", "run", "two_pointers"]).unwrap();
+        assert!(cli.yes);
+        assert!(
+            matches!(cli.command, Some(Command::Run(RunArgs { scope: Some(s), .. })) if s == "two_pointers")
+        );
+    }
+
+    #[test]
+    fn run_takes_a_scope_or_delete_or_clean() {
+        let run = |args: &[&str]| match parse(args).map(|c| c.command) {
+            Ok(Some(Command::Run(r))) => Ok(r),
+            Ok(_) => panic!("not a run"),
+            Err(e) => Err(e.kind()),
+        };
+        assert!(run(&["run", "--delete"]).unwrap().delete);
+        assert_eq!(run(&["run", "--clean"]).unwrap().clean, Some(None));
+        assert_eq!(
+            run(&["run", "--clean", "3", "--yes"]).unwrap().clean,
+            Some(Some(3))
+        );
+        assert!(run(&["run", "--clean", "x"]).is_err());
+        assert!(run(&["run", "x", "--delete"]).is_err());
+        assert!(run(&["run", "--delete", "--clean"]).is_err());
+    }
+
     #[test]
     fn review_with_nothing_to_review_does_not_open_the_tui() {
         let s = sample("main-review");
         let load = |scope: Option<&str>| {
-            let mut g = Gauntlet::with_workspace(Workspace::discover_in(s.0.clone()).unwrap()).unwrap();
+            let mut g =
+                Gauntlet::with_workspace(Workspace::discover_in(s.0.clone()).unwrap()).unwrap();
             g.narrow_to_review(scope).unwrap();
             g
         };
@@ -472,7 +633,12 @@ mod tests {
         g.open(dup).unwrap();
         g.record_pass(dup, Perf::default()).unwrap();
         g.rate(dup, Rating::new(1).unwrap()).unwrap();
-        assert!(review(load(Some("stack")), Some("stack"), |_| panic!("opened the TUI")).unwrap());
+        assert!(
+            review(load(Some("stack")), Some("stack"), |_| panic!(
+                "opened the TUI"
+            ))
+            .unwrap()
+        );
         let opened = review(load(None), None, |g| {
             assert_eq!(g.view, [dup]);
             Ok(false)

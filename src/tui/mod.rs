@@ -39,11 +39,15 @@ use std::time::{Duration, Instant};
 
 use ansi_to_tui::IntoText;
 use anyhow::{Result, bail};
-use ratatui::crossterm::event::{self, Event as TermEvent, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::crossterm::event::{
+    self, Event as TermEvent, KeyCode, KeyEvent, KeyEventKind, KeyModifiers,
+};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Style, Stylize};
 use ratatui::text::{Line, Span, Text};
-use ratatui::widgets::{Block, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, TableState, Tabs};
+use ratatui::widgets::{
+    Block, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, TableState, Tabs,
+};
 use ratatui::{DefaultTerminal, Frame};
 use throbber_widgets_tui::ThrobberState;
 use tui_tree_widget::TreeState;
@@ -147,7 +151,10 @@ impl Verdict {
     fn of(r: &RunResult) -> Verdict {
         match r.outcome {
             Outcome::Passed(_) => Verdict::Passed(r.passed),
-            Outcome::Failed(_) => Verdict::Failed { passed: r.passed, failed: r.failed },
+            Outcome::Failed(_) => Verdict::Failed {
+                passed: r.passed,
+                failed: r.failed,
+            },
             Outcome::CompileError(_) => Verdict::CompileError,
             Outcome::Timeout(_) => Verdict::Timeout,
             Outcome::NotStarted => Verdict::NotStarted,
@@ -253,14 +260,21 @@ pub fn run(g: &mut Gauntlet, tab: Tab) -> Result<()> {
     let file_tx = tx.clone();
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         if let Ok(ev) = res
-            && matches!(ev.kind, notify::EventKind::Modify(_) | notify::EventKind::Create(_))
+            && matches!(
+                ev.kind,
+                notify::EventKind::Modify(_) | notify::EventKind::Create(_)
+            )
         {
             for path in ev.paths {
                 let _ = file_tx.send(Msg::FileChanged(path));
             }
         }
     })?;
-    notify::Watcher::watch(&mut watcher, &g.ws.data_dir(), notify::RecursiveMode::Recursive)?;
+    notify::Watcher::watch(
+        &mut watcher,
+        &g.ws.data_dir(),
+        notify::RecursiveMode::Recursive,
+    )?;
 
     // Ask the terminal for its colours before the input thread owns stdin.
     theme::init(Background::detect());
@@ -339,7 +353,11 @@ impl<'g> App<'g> {
     /// any rating left over from last time.
     fn start(&mut self) -> Result<()> {
         let tab = self.tab;
-        let start = self.g.next_up().or_else(|| self.g.view.first().copied()).unwrap_or(0);
+        let start = self
+            .g
+            .next_up()
+            .or_else(|| self.g.view.first().copied())
+            .unwrap_or(0);
         self.open(start)?;
         self.prompt_rating(None);
         self.tab = tab;
@@ -376,7 +394,11 @@ impl<'g> App<'g> {
             self.rerun_at = None;
             self.start_test();
         }
-        if self.notice.as_ref().is_some_and(|&(_, _, at)| now - at >= NOTICE_FOR) {
+        if self
+            .notice
+            .as_ref()
+            .is_some_and(|&(_, _, at)| now - at >= NOTICE_FOR)
+        {
             self.notice = None;
         }
         self.toasts.retain(|&(_, at)| now - at < TOAST_FOR);
@@ -420,7 +442,10 @@ impl<'g> App<'g> {
 
     /// Where this TUI's tests and lints run: stopped by [`App::stop_workers`].
     fn env(&self) -> Env {
-        Env { cancel: self.cancel.clone(), ..self.g.ws.env() }
+        Env {
+            cancel: self.cancel.clone(),
+            ..self.g.ws.env()
+        }
     }
 
     /// Run `job` on a worker thread. Tests and lints one at a time
@@ -448,12 +473,29 @@ impl<'g> App<'g> {
         self.generation += 1;
         let (idx, generation, tx) = (self.idx, self.generation, self.tx.clone());
         self.busy = Some("Compiling and testing");
-        let (env, file, name) = (self.env(), self.g.working_file(idx), self.g.problem(idx).id.clone());
+        let (env, file, name) = (
+            self.env(),
+            self.g.working_file(idx),
+            self.g.problem(idx).id.clone(),
+        );
         let tests = self.g.problem(idx).tests();
         self.spawn_worker(move || {
-            let result = runner::read_source(&file)
-                .and_then(|source| env.run_tests(&name, &Code { file: &file, source: &source, tests: &tests }, true));
-            let _ = tx.send(Msg::Tested { idx, generation, result });
+            let result = runner::read_source(&file).and_then(|source| {
+                env.run_tests(
+                    &name,
+                    &Code {
+                        file: &file,
+                        source: &source,
+                        tests: &tests,
+                    },
+                    true,
+                )
+            });
+            let _ = tx.send(Msg::Tested {
+                idx,
+                generation,
+                result,
+            });
         });
     }
 
@@ -464,12 +506,30 @@ impl<'g> App<'g> {
         self.generation += 1;
         let (idx, generation, tx) = (self.idx, self.generation, self.tx.clone());
         self.busy = Some("Running clippy");
-        let (env, file, name) = (self.env(), self.g.working_file(idx), format!("{}-lint", self.g.problem(idx).id));
+        let (env, file, name) = (
+            self.env(),
+            self.g.working_file(idx),
+            format!("{}-lint", self.g.problem(idx).id),
+        );
         let tests = self.g.problem(idx).tests();
         self.spawn_worker(move || {
-            let result = runner::read_source(&file)
-                .and_then(|source| env.lint(&name, &Code { file: &file, source: &source, tests: &tests }, false, true));
-            let _ = tx.send(Msg::Linted { idx, generation, result });
+            let result = runner::read_source(&file).and_then(|source| {
+                env.lint(
+                    &name,
+                    &Code {
+                        file: &file,
+                        source: &source,
+                        tests: &tests,
+                    },
+                    false,
+                    true,
+                )
+            });
+            let _ = tx.send(Msg::Linted {
+                idx,
+                generation,
+                result,
+            });
         });
     }
 
@@ -484,7 +544,10 @@ impl<'g> App<'g> {
         let (env, tx, reference) = (self.env(), self.tx.clone(), Reference::of(&self.g.ws, p));
         self.spawn_worker(move || {
             let result = reference.measure(&env);
-            let _ = tx.send(Msg::Measured { id: reference.id, result });
+            let _ = tx.send(Msg::Measured {
+                id: reference.id,
+                result,
+            });
         });
     }
 
@@ -492,7 +555,9 @@ impl<'g> App<'g> {
 
     fn handle(&mut self, msg: Msg) -> Result<()> {
         match msg {
-            Msg::Term(TermEvent::Key(key)) if key.kind == KeyEventKind::Press => self.on_key(key)?,
+            Msg::Term(TermEvent::Key(key)) if key.kind == KeyEventKind::Press => {
+                self.on_key(key)?
+            }
             Msg::Term(_) => {}
             Msg::FileChanged(path) => {
                 // Only the problem on screen; others are tested when opened.
@@ -501,7 +566,11 @@ impl<'g> App<'g> {
                     self.rerun_at = Some(Instant::now() + DEBOUNCE);
                 }
             }
-            Msg::Tested { idx, generation, result } => {
+            Msg::Tested {
+                idx,
+                generation,
+                result,
+            } => {
                 self.busy = None;
                 // A run of a problem you've moved on from: opening it again tests it again.
                 if idx != self.idx || generation != self.generation {
@@ -509,7 +578,11 @@ impl<'g> App<'g> {
                 }
                 self.on_tested(result)?;
             }
-            Msg::Linted { idx, generation, result } => {
+            Msg::Linted {
+                idx,
+                generation,
+                result,
+            } => {
                 self.busy = None;
                 if idx != self.idx || generation != self.generation {
                     return Ok(());
@@ -527,7 +600,11 @@ impl<'g> App<'g> {
                     Ok(lint) if lint.clean => {
                         self.output = Text::from(vec![
                             Line::default(),
-                            Line::from("  ✓ Clippy has no notes on your code.".fg(theme::good()).bold()),
+                            Line::from(
+                                "  ✓ Clippy has no notes on your code."
+                                    .fg(theme::good())
+                                    .bold(),
+                            ),
                         ]);
                         self.verdict = Some(Verdict::Lint { clean: true });
                     }
@@ -564,7 +641,9 @@ impl<'g> App<'g> {
         self.perf = run.outcome.passed().then(|| Perf::of(&run));
         let at_bottom = self.output_scroll as usize + 1 >= self.output.lines.len();
         self.output = match run.outcome {
-            Outcome::NotStarted => arena::not_started_text(self.in_run(), &show(&self.g.working_file(self.idx))),
+            Outcome::NotStarted => {
+                arena::not_started_text(self.in_run(), &show(&self.g.working_file(self.idx)))
+            }
             _ => ansi(run.outcome.output()),
         };
         if at_bottom || run.outcome.passed() {
@@ -583,10 +662,22 @@ impl<'g> App<'g> {
         match self.g.record_pass(idx, perf)? {
             None => {}
             Some(Solved::Completionist) => self.prompt_rating(Some(idx)),
-            Some(Solved::Run { problem, secs, prev_best, splits, finished }) => {
-                let title = self.g.idx_of(&problem).map_or(problem.clone(), |i| self.g.problem(i).title.clone());
-                let mut line =
-                    vec!["✓ ".fg(theme::good()).bold(), title.bold(), format!("  {}", fmt::secs(secs)).bold()];
+            Some(Solved::Run {
+                problem,
+                secs,
+                prev_best,
+                splits,
+                finished,
+            }) => {
+                let title = self
+                    .g
+                    .idx_of(&problem)
+                    .map_or(problem.clone(), |i| self.g.problem(i).title.clone());
+                let mut line = vec![
+                    "✓ ".fg(theme::good()).bold(),
+                    title.bold(),
+                    format!("  {}", fmt::secs(secs)).bold(),
+                ];
                 line.extend(arena::versus(prev_best.map(|pb| pb.secs - secs)));
                 let now = Instant::now();
                 self.toasts.push((Line::from(line), now));
@@ -594,7 +685,10 @@ impl<'g> App<'g> {
                     self.toasts.push((nudge, now));
                 }
                 for split in &splits {
-                    self.toasts.push((arena::split_line(&self.g.ws.scope_title(&split.scope), split), now));
+                    self.toasts.push((
+                        arena::split_line(&self.g.ws.scope_title(&split.scope), split),
+                        now,
+                    ));
                 }
                 if finished {
                     let (run, scope) = run.unwrap_or_default();
@@ -602,7 +696,11 @@ impl<'g> App<'g> {
                     self.g.mode = Mode::Completionist;
                     self.g.view = (0..self.g.ws.problems.len()).collect();
                     self.toasts.clear();
-                    self.popup = Some(Popup::RunOver(Box::new(RunOver { run, scope, last: (problem, secs) })));
+                    self.popup = Some(Popup::RunOver(Box::new(RunOver {
+                        run,
+                        scope,
+                        last: (problem, secs),
+                    })));
                     let next = self.g.next_up().unwrap_or(idx);
                     self.open(next)?;
                 } else if let Some(next) = self.g.current() {
@@ -620,8 +718,9 @@ impl<'g> App<'g> {
         if self.in_run() || matches!(self.popup, Some(Popup::Rate(_) | Popup::RunOver(_))) {
             return;
         }
-        let idx =
-            prefer.filter(|&i| self.g.db.awaiting_rating(&self.g.problem(i).id)).or_else(|| self.g.awaiting_rating());
+        let idx = prefer
+            .filter(|&i| self.g.db.awaiting_rating(&self.g.problem(i).id))
+            .or_else(|| self.g.awaiting_rating());
         if let Some(idx) = idx {
             self.popup = Some(Popup::Rate(idx));
         }
@@ -654,7 +753,10 @@ impl<'g> App<'g> {
                     }
                 }
                 Popup::RunOver(over) => {
-                    if !matches!(code, KeyCode::Enter | KeyCode::Esc | KeyCode::Char(' ' | 'q')) {
+                    if !matches!(
+                        code,
+                        KeyCode::Enter | KeyCode::Esc | KeyCode::Char(' ' | 'q')
+                    ) {
                         self.popup = Some(Popup::RunOver(over));
                     } else {
                         self.prompt_rating(None);
@@ -674,7 +776,9 @@ impl<'g> App<'g> {
         match code {
             KeyCode::Char('q') => self.quit = true,
             KeyCode::Esc => match self.tab {
-                Tab::Info if self.info_view != InfoView::Statement => self.info_view = InfoView::Statement,
+                Tab::Info if self.info_view != InfoView::Statement => {
+                    self.info_view = InfoView::Statement
+                }
                 Tab::Arena => self.quit = true,
                 _ => self.tab = Tab::Arena,
             },
@@ -722,7 +826,14 @@ impl<'g> App<'g> {
             KeyCode::Char('p') => {
                 self.g.toggle_pause()?;
                 let paused = self.g.run.as_ref().is_some_and(|s| s.paused);
-                self.note(if paused { "⏸ paused" } else { "▶ clock running" }, star());
+                self.note(
+                    if paused {
+                        "⏸ paused"
+                    } else {
+                        "▶ clock running"
+                    },
+                    star(),
+                );
             }
             KeyCode::Char('n') => {
                 let before = self.idx;
@@ -730,7 +841,13 @@ impl<'g> App<'g> {
                     if next == before {
                         self.note("Nothing to skip to: this is the last problem", muted());
                     } else {
-                        self.note(format!("Skipped {}: back of the queue", self.g.problem(before).title), muted());
+                        self.note(
+                            format!(
+                                "Skipped {}: back of the queue",
+                                self.g.problem(before).title
+                            ),
+                            muted(),
+                        );
                         self.open(next)?;
                     }
                 }
@@ -784,11 +901,17 @@ impl<'g> App<'g> {
         let pos = view.iter().position(|&i| i == self.idx).unwrap_or(0);
         let target = match code {
             KeyCode::Char('n') | KeyCode::Right => view.get(pos + 1).copied(),
-            KeyCode::Char('p') | KeyCode::Left => pos.checked_sub(1).and_then(|p| view.get(p).copied()),
+            KeyCode::Char('p') | KeyCode::Left => {
+                pos.checked_sub(1).and_then(|p| view.get(p).copied())
+            }
             KeyCode::Char('u') => match self.g.next_up() {
                 Some(i) => Some(i),
                 None => {
-                    let done = if self.g.review { "Nothing left to review" } else { "Everything in view is solved" };
+                    let done = if self.g.review {
+                        "Nothing left to review"
+                    } else {
+                        "Everything in view is solved"
+                    };
                     self.note(done, theme::good());
                     None
                 }
@@ -834,7 +957,12 @@ impl<'g> App<'g> {
 
     /// Whether the Stats tab shows a section page.
     fn on_section_page(&self) -> bool {
-        self.tab == Tab::Stats && self.tree.selected().last().is_some_and(|id| stats::is_section(id))
+        self.tab == Tab::Stats
+            && self
+                .tree
+                .selected()
+                .last()
+                .is_some_and(|id| stats::is_section(id))
     }
 
     fn stats_key(&mut self, code: KeyCode) -> Result<()> {
@@ -912,7 +1040,10 @@ impl<'g> App<'g> {
     fn redo(&mut self) -> Result<()> {
         self.g.redo(self.idx)?;
         self.open(self.idx)?;
-        self.note("↻ Fresh template: your next pass counts as another solve", star());
+        self.note(
+            "↻ Fresh template: your next pass counts as another solve",
+            star(),
+        );
         Ok(())
     }
 
@@ -920,8 +1051,12 @@ impl<'g> App<'g> {
 
     fn draw(&mut self, frame: &mut Frame) {
         frame.render_widget(Block::new().style(theme::canvas()), frame.area());
-        let [top, body, footer] =
-            Layout::vertical([Constraint::Length(1), Constraint::Fill(1), Constraint::Length(1)]).areas(frame.area());
+        let [top, body, footer] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Fill(1),
+            Constraint::Length(1),
+        ])
+        .areas(frame.area());
 
         self.draw_top(frame, top);
         match self.tab {
@@ -953,11 +1088,24 @@ impl<'g> App<'g> {
     fn status(&self) -> Vec<Line<'static>> {
         let g = &*self.g;
         let Some(state) = g.run.as_ref().filter(|_| self.in_run()) else {
-            let (solved, total) = (g.db.solved_count(&g.scope_ids(crate::db::ALL)), g.ws.problems.len());
+            let (solved, total) = (
+                g.db.solved_count(&g.scope_ids(crate::db::ALL)),
+                g.ws.problems.len(),
+            );
             let mut first = vec![fmt::count(solved, total).bold(), " solved ".fg(muted())];
             if g.review {
-                let left = g.view.iter().filter(|&&i| g.db.up_for_review(&g.problem(i).id)).count();
-                first.splice(0..0, [fmt::count(left, g.view.len()).bold(), " to review · ".fg(muted())]);
+                let left = g
+                    .view
+                    .iter()
+                    .filter(|&&i| g.db.up_for_review(&g.problem(i).id))
+                    .count();
+                first.splice(
+                    0..0,
+                    [
+                        fmt::count(left, g.view.len()).bold(),
+                        " to review · ".fg(muted()),
+                    ],
+                );
                 first.push(Span::styled(" REVIEW ", theme::badge(accent())));
             } else {
                 first.push(" GAUNTLET ".fg(accent()).bold());
@@ -970,15 +1118,21 @@ impl<'g> App<'g> {
             return parts;
         };
         let (done, total) = g.run_progress().unwrap_or_default();
-        let (icon, clock) =
-            if state.paused { ("⏸", theme::badge(theme::warn())) } else { ("⏱", Style::new().bold()) };
+        let (icon, clock) = if state.paused {
+            ("⏸", theme::badge(theme::warn()))
+        } else {
+            ("⏱", Style::new().bold())
+        };
         let first = Line::from(vec![
             Span::styled(format!("{icon} {:>8} ", fmt::hms(state.total())), clock),
             Span::styled(format!(" RUN {} ", state.run), theme::badge(star())),
         ]);
         let progress = Line::from(vec![fmt::count(done, total).bold(), " solved".fg(muted())]);
         let on = state.time_on(&state.current).as_secs_f64();
-        let mut this = vec![format!("{:>8}", fmt::secs(on)).bold(), " on this".fg(muted())];
+        let mut this = vec![
+            format!("{:>8}", fmt::secs(on)).bold(),
+            " on this".fg(muted()),
+        ];
         match g.db.problem_best(&state.current, Some(state.run)) {
             Some(pb) => {
                 let colour = if on > pb.secs { theme::bad() } else { muted() };
@@ -1000,7 +1154,10 @@ impl<'g> App<'g> {
         // Each title is padded with a space either side, with one between.
         let tabs_width = titles.iter().map(|t| t.width() + 3).sum::<usize>() - 1;
         let room = usize::from(area.width).saturating_sub(tabs_width);
-        let notice = self.notice.as_ref().map(|(text, colour, _)| Line::from(text.clone().fg(*colour).bold()));
+        let notice = self
+            .notice
+            .as_ref()
+            .map(|(text, colour, _)| Line::from(text.clone().fg(*colour).bold()));
         // A notice wants its text and a gap either side.
         let wanted = notice.as_ref().map_or(0, |n| n.width() + 3);
         let mut parts = self.status().into_iter();
@@ -1017,9 +1174,12 @@ impl<'g> App<'g> {
         let status = theme::fit(status, room);
         let status_width = u16::try_from(status.width()).unwrap_or(u16::MAX);
         let tabs_width = u16::try_from(tabs_width).unwrap_or(u16::MAX);
-        let [tabs, notice_area, info] =
-            Layout::horizontal([Constraint::Length(tabs_width), Constraint::Fill(1), Constraint::Length(status_width)])
-                .areas(area);
+        let [tabs, notice_area, info] = Layout::horizontal([
+            Constraint::Length(tabs_width),
+            Constraint::Fill(1),
+            Constraint::Length(status_width),
+        ])
+        .areas(area);
         frame.render_widget(
             Tabs::new(titles)
                 .select(self.tab.index())
@@ -1051,7 +1211,8 @@ impl<'g> App<'g> {
             hints.spans.extend(hint);
         }
         let help_width = u16::try_from(help.width()).unwrap_or(u16::MAX);
-        let [left, right] = Layout::horizontal([Constraint::Fill(1), Constraint::Length(help_width)]).areas(area);
+        let [left, right] =
+            Layout::horizontal([Constraint::Fill(1), Constraint::Length(help_width)]).areas(area);
         frame.render_widget(Paragraph::new(hints), left);
         frame.render_widget(Paragraph::new(help), right);
     }
@@ -1078,16 +1239,32 @@ impl<'g> App<'g> {
                 ("h", "hints"),
                 ("s", "stats"),
             ],
-            Tab::Info if run && self.info_view == InfoView::Tests => {
-                &[("↑↓", "scroll"), ("t/Esc", "back to the statement"), ("p", "pause"), ("n", "skip"), ("a", "arena")]
-            }
-            Tab::Info if run => &[("↑↓", "scroll"), ("t", "tests"), ("p", "pause"), ("n", "skip"), ("a", "arena")],
-            Tab::Info if self.info_view == InfoView::Solution => {
-                &[("↑↓", "scroll"), ("v/Esc", "back to the statement"), ("Tab", "hints"), ("a", "arena")]
-            }
-            Tab::Info if self.info_view == InfoView::Tests => {
-                &[("↑↓", "scroll"), ("t/Esc", "back to the statement"), ("Tab", "hints"), ("a", "arena")]
-            }
+            Tab::Info if run && self.info_view == InfoView::Tests => &[
+                ("↑↓", "scroll"),
+                ("t/Esc", "back to the statement"),
+                ("p", "pause"),
+                ("n", "skip"),
+                ("a", "arena"),
+            ],
+            Tab::Info if run => &[
+                ("↑↓", "scroll"),
+                ("t", "tests"),
+                ("p", "pause"),
+                ("n", "skip"),
+                ("a", "arena"),
+            ],
+            Tab::Info if self.info_view == InfoView::Solution => &[
+                ("↑↓", "scroll"),
+                ("v/Esc", "back to the statement"),
+                ("Tab", "hints"),
+                ("a", "arena"),
+            ],
+            Tab::Info if self.info_view == InfoView::Tests => &[
+                ("↑↓", "scroll"),
+                ("t/Esc", "back to the statement"),
+                ("Tab", "hints"),
+                ("a", "arena"),
+            ],
             Tab::Info => match self.info_focus {
                 InfoPane::Statement => &[
                     ("↑↓", "scroll"),
@@ -1107,17 +1284,41 @@ impl<'g> App<'g> {
                 ],
             },
             Tab::Stats if self.on_section_page() => match self.stats_focus {
-                StatsPane::Tree => {
-                    &[("↑↓", "move"), ("←→", "fold"), ("Tab", "details"), ("o", "order"), ("a", "arena")]
-                }
-                _ => &[("↑↓", "select"), ("Enter", "open"), ("Tab", "tree"), ("o", "order"), ("a", "arena")],
+                StatsPane::Tree => &[
+                    ("↑↓", "move"),
+                    ("←→", "fold"),
+                    ("Tab", "details"),
+                    ("o", "order"),
+                    ("a", "arena"),
+                ],
+                _ => &[
+                    ("↑↓", "select"),
+                    ("Enter", "open"),
+                    ("Tab", "tree"),
+                    ("o", "order"),
+                    ("a", "arena"),
+                ],
             },
             Tab::Stats => match self.stats_focus {
-                StatsPane::Tree => {
-                    &[("↑↓", "move"), ("←→", "fold"), ("Enter", "open"), ("Tab", "details"), ("a", "arena")]
-                }
-                StatsPane::Review => &[("↑↓", "select"), ("Enter", "open"), ("Tab", "recent solves"), ("a", "arena")],
-                StatsPane::Details => &[("↑↓", "select"), ("Enter", "open"), ("Tab", "tree"), ("a", "arena")],
+                StatsPane::Tree => &[
+                    ("↑↓", "move"),
+                    ("←→", "fold"),
+                    ("Enter", "open"),
+                    ("Tab", "details"),
+                    ("a", "arena"),
+                ],
+                StatsPane::Review => &[
+                    ("↑↓", "select"),
+                    ("Enter", "open"),
+                    ("Tab", "recent solves"),
+                    ("a", "arena"),
+                ],
+                StatsPane::Details => &[
+                    ("↑↓", "select"),
+                    ("Enter", "open"),
+                    ("Tab", "tree"),
+                    ("a", "arena"),
+                ],
             },
         }
     }
@@ -1155,7 +1356,10 @@ fn ansi(s: &str) -> Text<'static> {
 fn draw_help(in_run: bool, frame: &mut Frame, offset: &mut u16) {
     let section = |s: &str| Line::from(format!(" {s}").bold().fg(accent()));
     let key = |k: &str, what: &str| {
-        Line::from(vec![format!("   {k:<16}").fg(theme::text()).bold(), what.to_string().fg(theme::subtext())])
+        Line::from(vec![
+            format!("   {k:<16}").fg(theme::text()).bold(),
+            what.to_string().fg(theme::subtext()),
+        ])
     };
     let note = |s: &str| Line::from(format!("   {s}").fg(muted()));
     let mut lines = vec![
@@ -1173,7 +1377,10 @@ fn draw_help(in_run: bool, frame: &mut Frame, offset: &mut u16) {
             section("In a run"),
             key("p", "pause / resume the clock (quitting pauses too)"),
             key("n", "skip: send this problem to the back of the queue"),
-            key("r · c", "Arena: re-run the tests (saving does this too) · clippy"),
+            key(
+                "r · c",
+                "Arena: re-run the tests (saving does this too) · clippy",
+            ),
             key("t", "the problem's tests (Info tab)"),
             key("↑↓ PgUp PgDn", "scroll"),
             note("Every unpaused second counts toward the problem on screen;"),
@@ -1211,7 +1418,10 @@ fn draw_help(in_run: bool, frame: &mut Frame, offset: &mut u16) {
     lines.extend([
         Line::default(),
         section("Stats"),
-        key("↑↓ · ←→", "move · fold / unfold; ← on a problem: its section"),
+        key(
+            "↑↓ · ←→",
+            "move · fold / unfold; ← on a problem: its section",
+        ),
         key("j k · h l", "the same, vim-style"),
         key("Enter", "open the selected problem in the arena"),
         key("o", "section page: content order / least trivial first"),
@@ -1220,7 +1430,9 @@ fn draw_help(in_run: bool, frame: &mut Frame, offset: &mut u16) {
         note("whose best solution is well off the reference's runtime or"),
         note("memory; it's suggested for review too."),
     ]);
-    let height = u16::try_from(lines.len()).unwrap_or(u16::MAX).saturating_add(2);
+    let height = u16::try_from(lines.len())
+        .unwrap_or(u16::MAX)
+        .saturating_add(2);
     let area = theme::popup(frame, 76, height);
     let paragraph = Paragraph::new(lines);
     let max = height.saturating_sub(area.height);
@@ -1228,7 +1440,10 @@ fn draw_help(in_run: bool, frame: &mut Frame, offset: &mut u16) {
     let hint = if max == 0 {
         " any key closes ".to_string()
     } else if *offset < max {
-        format!(" ↓ {} more · j k PgUp PgDn scroll · any other key closes ", max - *offset)
+        format!(
+            " ↓ {} more · j k PgUp PgDn scroll · any other key closes ",
+            max - *offset
+        )
     } else {
         " ↑ j k PgUp PgDn scroll · any other key closes ".to_string()
     };
@@ -1239,7 +1454,11 @@ fn draw_help(in_run: bool, frame: &mut Frame, offset: &mut u16) {
     frame.render_widget(paragraph.scroll((*offset, 0)).block(block), area);
     if max > 0 {
         let mut state = ScrollbarState::new(usize::from(max)).position(usize::from(*offset));
-        frame.render_stateful_widget(Scrollbar::new(ScrollbarOrientation::VerticalRight), area, &mut state);
+        frame.render_stateful_widget(
+            Scrollbar::new(ScrollbarOrientation::VerticalRight),
+            area,
+            &mut state,
+        );
     }
 }
 
@@ -1319,7 +1538,11 @@ mod tests {
     #[test]
     fn terminfo_sgr0_leaves_no_charset_escape_behind() {
         let text = ansi("test a ... \x1b[32mok\x1b(B\x1b[m\n");
-        let shown: String = text.lines[0].spans.iter().map(|s| s.content.as_ref()).collect();
+        let shown: String = text.lines[0]
+            .spans
+            .iter()
+            .map(|s| s.content.as_ref())
+            .collect();
         assert_eq!(shown, "test a ... ok");
     }
 
@@ -1340,8 +1563,13 @@ mod tests {
     /// The screen as lines, one char per cell; printed with `GAUNTLET_SHOW` set.
     fn screen(app: &mut App, w: u16, h: u16) -> Vec<String> {
         let buffer = draw(app, w, h);
-        let rows: Vec<String> =
-            (0..h).map(|y| (0..w).map(|x| buffer[(x, y)].symbol().chars().next().unwrap_or(' ')).collect()).collect();
+        let rows: Vec<String> = (0..h)
+            .map(|y| {
+                (0..w)
+                    .map(|x| buffer[(x, y)].symbol().chars().next().unwrap_or(' '))
+                    .collect()
+            })
+            .collect();
         if std::env::var_os("GAUNTLET_SHOW").is_some() {
             println!("{w}x{h}\n{}\n", rows.join("\n"));
         }
@@ -1350,7 +1578,11 @@ mod tests {
 
     /// The column `text` starts at in `row`.
     fn col(row: &str, text: &str) -> usize {
-        row[..row.find(text).unwrap_or_else(|| panic!("{text:?} not in {row:?}"))].chars().count()
+        row[..row
+            .find(text)
+            .unwrap_or_else(|| panic!("{text:?} not in {row:?}"))]
+            .chars()
+            .count()
     }
 
     fn press(app: &mut App, code: KeyCode) {
@@ -1360,7 +1592,12 @@ mod tests {
     /// Every Stats page, by tree selection.
     fn stats_pages() -> [Vec<String>; 4] {
         let s = |v: &[&str]| v.iter().map(ToString::to_string).collect();
-        [s(&[stats::OVERVIEW]), s(&[stats::RUNS]), s(&["s:arrays"]), s(&["s:arrays", "dup"])]
+        [
+            s(&[stats::OVERVIEW]),
+            s(&[stats::RUNS]),
+            s(&["s:arrays"]),
+            s(&["s:arrays", "dup"]),
+        ]
     }
 
     #[test]
@@ -1384,14 +1621,30 @@ mod tests {
                 }
                 for rows in &screens {
                     let all = rows.join("\n");
-                    assert!(rows[0].starts_with(" Arena   Info   Stats "), "{w}x{h}: tabs\n{all}");
-                    assert!(rows[0].trim_end().ends_with(badge), "{w}x{h}: status\n{all}");
-                    assert!(rows[usize::from(h) - 1].ends_with("? help "), "{w}x{h}: help\n{all}");
+                    assert!(
+                        rows[0].starts_with(" Arena   Info   Stats "),
+                        "{w}x{h}: tabs\n{all}"
+                    );
+                    assert!(
+                        rows[0].trim_end().ends_with(badge),
+                        "{w}x{h}: status\n{all}"
+                    );
+                    assert!(
+                        rows[usize::from(h) - 1].ends_with("? help "),
+                        "{w}x{h}: help\n{all}"
+                    );
                 }
                 // The section table has room for its problems, and the runs table for its scopes.
-                assert!(screens[4].iter().any(|r| r.contains("Two Sum")), "{w}x{h}\n{}", screens[4].join("\n"));
+                assert!(
+                    screens[4].iter().any(|r| r.contains("Two Sum")),
+                    "{w}x{h}\n{}",
+                    screens[4].join("\n")
+                );
                 if run {
-                    let row = screens[3].iter().find(|r| r.contains("in progress")).unwrap();
+                    let row = screens[3]
+                        .iter()
+                        .find(|r| r.contains("in progress"))
+                        .unwrap();
                     assert!(row.contains("Everything"), "{}", screens[3].join("\n"));
                 }
             }
@@ -1408,13 +1661,22 @@ mod tests {
         for (before, after) in [(599.0, 600.0), (3599.0, 3600.0), (35_999.0, 36_000.0)] {
             for (w, h) in SIZES {
                 let mut at = |secs: f64| {
-                    app.g.run.as_mut().unwrap().elapsed.insert(current.clone(), secs);
+                    app.g
+                        .run
+                        .as_mut()
+                        .unwrap()
+                        .elapsed
+                        .insert(current.clone(), secs);
                     app.tab = Tab::Arena;
                     let arena = screen(&mut app, w, h);
                     app.tab = Tab::Stats;
                     app.tree.select(vec![stats::RUNS.to_string()]);
                     let runs = screen(&mut app, w, h);
-                    let mut cols = vec![col(&arena[0], "solved"), col(&arena[0], "RUN"), col(&arena[2], "on this")];
+                    let mut cols = vec![
+                        col(&arena[0], "solved"),
+                        col(&arena[0], "RUN"),
+                        col(&arena[2], "on this"),
+                    ];
                     if w >= 100 {
                         cols.push(col(&arena[0], "on this"));
                     }
@@ -1437,17 +1699,29 @@ mod tests {
             let mut app = App::new(&mut g, tx, Tab::Arena);
             app.note("Skipped Construct Binary Tree from Preorder and Inorder Traversal: back of the queue", muted());
             let rows = screen(&mut app, 80, 24);
-            assert!(rows[0].starts_with(" Arena   Info   Stats  Skipped Construct"), "{}", rows[0]);
+            assert!(
+                rows[0].starts_with(" Arena   Info   Stats  Skipped Construct"),
+                "{}",
+                rows[0]
+            );
             assert!(rows[0].contains('…'), "{}", rows[0]);
             assert!(
-                rows[0].trim_end().ends_with(if run { "0:00:00  RUN 1" } else { "solved  GAUNTLET" }),
+                rows[0].trim_end().ends_with(if run {
+                    "0:00:00  RUN 1"
+                } else {
+                    "solved  GAUNTLET"
+                }),
                 "{}",
                 rows[0]
             );
             // A short one leaves the rest of the status be.
             app.note("⏸ paused", muted());
             let rows = screen(&mut app, 80, 24);
-            assert!(rows[0].contains("⏸ paused  ") && !rows[0].contains('…'), "{}", rows[0]);
+            assert!(
+                rows[0].contains("⏸ paused  ") && !rows[0].contains('…'),
+                "{}",
+                rows[0]
+            );
         }
     }
 
@@ -1461,11 +1735,17 @@ mod tests {
             for tab in Tab::ALL {
                 app.tab = tab;
                 for view in [InfoView::Statement, InfoView::Solution, InfoView::Tests] {
-                    for (info, stats) in [(InfoPane::Statement, StatsPane::Tree), (InfoPane::Hints, StatsPane::Details)]
-                    {
+                    for (info, stats) in [
+                        (InfoPane::Statement, StatsPane::Tree),
+                        (InfoPane::Hints, StatsPane::Details),
+                    ] {
                         (app.info_view, app.info_focus, app.stats_focus) = (view, info, stats);
                         let rows = screen(&mut app, 80, 24);
-                        assert!(rows[23].ends_with("? help "), "{tab:?} {view:?}: {}", rows[23]);
+                        assert!(
+                            rows[23].ends_with("? help "),
+                            "{tab:?} {view:?}: {}",
+                            rows[23]
+                        );
                     }
                 }
             }
@@ -1481,19 +1761,32 @@ mod tests {
         let last = "suggested for review too";
         press(&mut app, KeyCode::Char('?'));
         let rows = screen(&mut app, 80, 24);
-        assert!(rows[23].contains(" more · j k PgUp PgDn scroll") && !rows.iter().any(|r| r.contains(last)));
+        assert!(
+            rows[23].contains(" more · j k PgUp PgDn scroll")
+                && !rows.iter().any(|r| r.contains(last))
+        );
         press(&mut app, KeyCode::Char('j'));
-        assert!(screen(&mut app, 80, 24)[1].contains("Arena · Info · Stats"), "one line down");
+        assert!(
+            screen(&mut app, 80, 24)[1].contains("Arena · Info · Stats"),
+            "one line down"
+        );
         press(&mut app, KeyCode::End);
         let rows = screen(&mut app, 80, 24);
-        assert!(rows.iter().any(|r| r.contains(last)) && !rows[23].contains("more"), "{}", rows.join("\n"));
+        assert!(
+            rows.iter().any(|r| r.contains(last)) && !rows[23].contains("more"),
+            "{}",
+            rows.join("\n")
+        );
         // Any other key closes it.
         press(&mut app, KeyCode::Char('x'));
         assert!(app.popup.is_none());
         // With room, it all fits.
         press(&mut app, KeyCode::Char('?'));
         let rows = screen(&mut app, 160, 50);
-        assert!(rows.iter().any(|r| r.contains(last)) && rows.iter().any(|r| r.contains("any key closes")));
+        assert!(
+            rows.iter().any(|r| r.contains(last))
+                && rows.iter().any(|r| r.contains("any key closes"))
+        );
     }
 
     #[test]
@@ -1505,7 +1798,8 @@ mod tests {
             let mut app = App::new(&mut g, tx, Tab::Stats);
             let section = vec!["s:arrays".to_string()];
             app.tree.open(section.clone());
-            app.tree.select(vec!["s:arrays".to_string(), "dup".to_string()]);
+            app.tree
+                .select(vec!["s:arrays".to_string(), "dup".to_string()]);
             press(&mut app, KeyCode::Char('h'));
             assert_eq!((app.tab, app.tree.selected()), (Tab::Stats, &section[..]));
             assert!(app.notice.is_none(), "no 'no hints in a run' in the stats");
@@ -1522,12 +1816,18 @@ mod tests {
     const MB: u64 = 1 << 20;
 
     fn perf(ms: u64, mb: u64) -> Perf {
-        Perf { ms: Some(ms), bytes: Some(mb * MB) }
+        Perf {
+            ms: Some(ms),
+            bytes: Some(mb * MB),
+        }
     }
 
     /// The row containing `text`, and its index.
     fn row_of<'a>(rows: &'a [String], text: &str) -> (usize, &'a str) {
-        let i = rows.iter().position(|r| r.contains(text)).unwrap_or_else(|| panic!("{text:?}:\n{}", rows.join("\n")));
+        let i = rows
+            .iter()
+            .position(|r| r.contains(text))
+            .unwrap_or_else(|| panic!("{text:?}:\n{}", rows.join("\n")));
         (i, &rows[i])
     }
 
@@ -1542,7 +1842,9 @@ mod tests {
             app.idx = two;
             app.verdict = Some(Verdict::Passed(17));
             app.perf = Some(mine);
-            app.output = Text::from("running 17 tests\ntest tests::a ... ok\n\ntest result: ok. 17 passed; 0 failed;");
+            app.output = Text::from(
+                "running 17 tests\ntest tests::a ... ok\n\ntest result: ok. 17 passed; 0 failed;",
+            );
             let tests = fmt::runtime(mine.ms.unwrap());
             let mut before = Vec::new();
             for (w, h) in SIZES {
@@ -1552,19 +1854,43 @@ mod tests {
                     row.contains(&tests) && !rows.iter().any(|r| r.contains("reference")),
                     "{w}x{h}: not yet known"
                 );
-                before.push((at, col(row, &tests), row_of(&rows, "running 17 tests").0, row_of(&rows, "Memory").0));
+                before.push((
+                    at,
+                    col(row, &tests),
+                    row_of(&rows, "running 17 tests").0,
+                    row_of(&rows, "Memory").0,
+                ));
             }
             app.g.db.set_reference("two_sum", perf(80, 12));
             for ((w, h), before) in SIZES.into_iter().zip(before) {
                 let rows = screen(&mut app, w, h);
                 let (at, row) = row_of(&rows, "│ Tests");
-                let after = (at, col(row, &tests), row_of(&rows, "running 17 tests").0, row_of(&rows, "Memory").0);
-                assert_eq!(before, after, "{w}x{h}: nothing moves when the reference arrives");
+                let after = (
+                    at,
+                    col(row, &tests),
+                    row_of(&rows, "running 17 tests").0,
+                    row_of(&rows, "Memory").0,
+                );
+                assert_eq!(
+                    before, after,
+                    "{w}x{h}: nothing moves when the reference arrives"
+                );
                 assert!(row.contains("reference  80 ms"), "{w}x{h}: {row}");
-                assert!(row_of(&rows, "Memory").1.contains("reference  12 MB"), "{w}x{h}");
+                assert!(
+                    row_of(&rows, "Memory").1.contains("reference  12 MB"),
+                    "{w}x{h}"
+                );
                 let all = rows.join("\n");
-                assert_eq!(all.contains("▲ this could probably be faster"), nudged, "{w}x{h}\n{all}");
-                assert_eq!(all.contains("▲ this could probably use less memory"), nudged, "{w}x{h}\n{all}");
+                assert_eq!(
+                    all.contains("▲ this could probably be faster"),
+                    nudged,
+                    "{w}x{h}\n{all}"
+                );
+                assert_eq!(
+                    all.contains("▲ this could probably use less memory"),
+                    nudged,
+                    "{w}x{h}\n{all}"
+                );
                 if nudged {
                     assert!(row.contains(" 53×"), "{w}x{h}: {row}");
                 } else {
@@ -1573,7 +1899,11 @@ mod tests {
             }
             // Not after clippy, nor a failure.
             app.verdict = Some(Verdict::Lint { clean: true });
-            assert!(!screen(&mut app, 80, 24).iter().any(|r| r.contains("│ Tests")));
+            assert!(
+                !screen(&mut app, 80, 24)
+                    .iter()
+                    .any(|r| r.contains("│ Tests"))
+            );
         }
     }
 
@@ -1600,29 +1930,63 @@ mod tests {
             app.tree.select(page("dup"));
             let rows = screen(&mut app, w, h);
             let all = rows.join("\n");
-            assert!(row_of(&rows, "Best time").1.contains("2.90 s · 12× the ref ▲"), "{w}x{h}\n{all}");
+            assert!(
+                row_of(&rows, "Best time")
+                    .1
+                    .contains("2.90 s · 12× the ref ▲"),
+                "{w}x{h}\n{all}"
+            );
             // 3.4× the memory, but only by 29 MB: no mark.
-            assert!(row_of(&rows, "Best memory").1.contains("41 MB · 3.4× the ref") && !all.contains("ref ▲\n"));
-            assert!(row_of(&rows, "Reference").1.contains("240 ms ·  12 MB"), "{w}x{h}\n{all}");
+            assert!(
+                row_of(&rows, "Best memory")
+                    .1
+                    .contains("41 MB · 3.4× the ref")
+                    && !all.contains("ref ▲\n")
+            );
+            assert!(
+                row_of(&rows, "Reference").1.contains("240 ms ·  12 MB"),
+                "{w}x{h}\n{all}"
+            );
             assert!(all.contains("▲ could probably be faster"), "{w}x{h}\n{all}");
-            assert!(row_of(&rows, "#2").1.contains("2.90 s ▲") && row_of(&rows, "#1").1.contains("3.40 s ▲"));
+            assert!(
+                row_of(&rows, "#2").1.contains("2.90 s ▲")
+                    && row_of(&rows, "#1").1.contains("3.40 s ▲")
+            );
             // The tree marks it; the section table too.
-            assert!(rows.iter().any(|r| r.contains("▲ Dup")) && rows.iter().any(|r| r.contains("✓ Two Sum")));
+            assert!(
+                rows.iter().any(|r| r.contains("▲ Dup"))
+                    && rows.iter().any(|r| r.contains("✓ Two Sum"))
+            );
             app.tree.select(vec!["s:arrays".to_string()]);
             let rows = screen(&mut app, w, h);
             let tree = usize::from(stats::tree_width(Rect::new(0, 0, w, h)));
-            let table: Vec<String> = rows.iter().map(|r| r.chars().skip(tree).collect()).collect();
-            assert!(row_of(&table, "Dup").1.contains("▲ Dup"), "{w}x{h}\n{}", table.join("\n"));
+            let table: Vec<String> = rows
+                .iter()
+                .map(|r| r.chars().skip(tree).collect())
+                .collect();
+            assert!(
+                row_of(&table, "Dup").1.contains("▲ Dup"),
+                "{w}x{h}\n{}",
+                table.join("\n")
+            );
             // Suggested for review, saying why.
             app.tree.select(vec![stats::OVERVIEW.to_string()]);
             let rows = screen(&mut app, w, h);
             let (review, _) = row_of(&rows, "Suggested review (1)");
-            assert!(rows[review..].iter().any(|r| r.contains("Dup") && r.contains("▲ could be faster")));
+            assert!(
+                rows[review..]
+                    .iter()
+                    .any(|r| r.contains("Dup") && r.contains("▲ could be faster"))
+            );
             // Two Sum is fine.
             app.tree.select(page("two_sum"));
             let rows = screen(&mut app, w, h);
             let best = row_of(&rows, "Best time").1;
-            assert!(best.contains("90 ms · 1.1× the ref") && !best.contains('▲') && !rows.join("").contains("could"));
+            assert!(
+                best.contains("90 ms · 1.1× the ref")
+                    && !best.contains('▲')
+                    && !rows.join("").contains("could")
+            );
         }
     }
 
@@ -1634,12 +1998,20 @@ mod tests {
         let mut app = App::new(&mut g, tx, Tab::Stats);
         let mut buffer = draw(&mut app, 80, 24);
         theme::monochrome(&mut buffer);
-        assert!(buffer.content.iter().all(|c| c.fg == Color::Reset && c.bg == Color::Reset));
+        assert!(
+            buffer
+                .content
+                .iter()
+                .all(|c| c.fg == Color::Reset && c.bg == Color::Reset)
+        );
         let modifier = |x, y| buffer[(x, y)].modifier;
         // The active tab, the tree's selection (★ Overview), a footer label.
         assert!(modifier(18, 0).contains(Modifier::REVERSED), "Stats tab");
         assert!(modifier(5, 2).contains(Modifier::REVERSED), "selected row");
         assert!(modifier(4, 23).contains(Modifier::DIM), "footer label");
-        assert!(!modifier(4, 3).contains(Modifier::REVERSED), "unselected row");
+        assert!(
+            !modifier(4, 3).contains(Modifier::REVERSED),
+            "unselected row"
+        );
     }
 }

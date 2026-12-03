@@ -97,7 +97,10 @@ impl Outcome {
 
     pub fn output(&self) -> &str {
         match self {
-            Outcome::Passed(s) | Outcome::Failed(s) | Outcome::CompileError(s) | Outcome::Timeout(s) => s,
+            Outcome::Passed(s)
+            | Outcome::Failed(s)
+            | Outcome::CompileError(s)
+            | Outcome::Timeout(s) => s,
             Outcome::NotStarted => "",
         }
     }
@@ -116,7 +119,13 @@ pub struct RunResult {
 
 impl RunResult {
     fn of(outcome: Outcome) -> RunResult {
-        RunResult { outcome, runtime: Duration::ZERO, peak_memory: None, passed: 0, failed: 0 }
+        RunResult {
+            outcome,
+            runtime: Duration::ZERO,
+            peak_memory: None,
+            passed: 0,
+            failed: 0,
+        }
     }
 }
 
@@ -133,7 +142,11 @@ fn artifact(name: &str) -> String {
 /// The test binary for artifact `name`: `.exe` on Windows. Built, run and
 /// replaced under this one name.
 fn binary(build_dir: &Path, name: &str) -> PathBuf {
-    build_dir.join(format!("{}{}", artifact(name), std::env::consts::EXE_SUFFIX))
+    build_dir.join(format!(
+        "{}{}",
+        artifact(name),
+        std::env::consts::EXE_SUFFIX
+    ))
 }
 
 fn color_flag(color: bool) -> &'static str {
@@ -141,7 +154,10 @@ fn color_flag(color: bool) -> &'static str {
 }
 
 fn crate_name(name: &str) -> String {
-    format!("g_{}", name.replace(|c: char| !c.is_ascii_alphanumeric(), "_"))
+    format!(
+        "g_{}",
+        name.replace(|c: char| !c.is_ascii_alphanumeric(), "_")
+    )
 }
 
 impl Env {
@@ -168,7 +184,12 @@ impl Env {
 
     /// Compile `code` once and run its tests `times` times: the results of
     /// every run, or of the first that didn't pass, or the compile error.
-    pub fn run_tests_repeatedly(&self, name: &str, code: &Code, times: usize) -> io::Result<Vec<RunResult>> {
+    pub fn run_tests_repeatedly(
+        &self,
+        name: &str,
+        code: &Code,
+        times: usize,
+    ) -> io::Result<Vec<RunResult>> {
         let bin = match self.compile(name, code, false)? {
             Ok(bin) => bin,
             Err(failed) => return Ok(vec![failed]),
@@ -186,7 +207,12 @@ impl Env {
     }
 
     /// The test binary for `code`, or the result of a compile that failed.
-    fn compile(&self, name: &str, code: &Code, color: bool) -> io::Result<Result<PathBuf, RunResult>> {
+    fn compile(
+        &self,
+        name: &str,
+        code: &Code,
+        color: bool,
+    ) -> io::Result<Result<PathBuf, RunResult>> {
         let (generated, remap) = self.generate(name, code)?;
         let bin = binary(&self.build_dir, name);
         remove_stale(&bin)?;
@@ -204,9 +230,9 @@ impl Env {
         match compile.ended {
             Ended::Exited(true) => Ok(Ok(bin)),
             Ended::Cancelled => Err(cancelled()),
-            Ended::Exited(false) | Ended::TimedOut => {
-                Ok(Err(RunResult::of(Outcome::CompileError(explain_compile_error(compile.stderr)))))
-            }
+            Ended::Exited(false) | Ended::TimedOut => Ok(Err(RunResult::of(
+                Outcome::CompileError(explain_compile_error(compile.stderr)),
+            ))),
         }
     }
 
@@ -221,7 +247,11 @@ impl Env {
             // A program's first run after it's linked can take 100 ms longer
             // while macOS (or a virus scanner) checks it: listing the tests
             // takes that, so it doesn't count toward the runtime.
-            run(Command::new(bin).arg("--list"), Some(self.timeout), &self.cancel)?;
+            run(
+                Command::new(bin).arg("--list"),
+                Some(self.timeout),
+                &self.cancel,
+            )?;
             run(&mut cmd, Some(self.timeout), &self.cancel)?
         };
         let output = ran.output();
@@ -231,7 +261,13 @@ impl Env {
             Ended::TimedOut => Outcome::Timeout(timeout_message(&output, self.timeout)),
             Ended::Exited(success) => verdict(success, output, ran.cut, passed, failed),
         };
-        Ok(RunResult { outcome, runtime: ran.runtime, peak_memory: ran.peak_memory, passed, failed })
+        Ok(RunResult {
+            outcome,
+            runtime: ran.runtime,
+            peak_memory: ran.peak_memory,
+            passed,
+            failed,
+        })
     }
 
     /// Run clippy over `code` (including its tests). With `deny`, any warning
@@ -267,7 +303,10 @@ impl Env {
             return Err(missing());
         }
         let output = ran.stderr;
-        Ok(Lint { clean: success && !output.contains("warning"), output })
+        Ok(Lint {
+            clean: success && !output.contains("warning"),
+            output,
+        })
     }
 }
 
@@ -293,7 +332,11 @@ fn verdict(success: bool, output: String, cut: bool, passed: u32, failed: u32) -
         return Outcome::Failed(output);
     }
     let failures = failures(&output);
-    let todo: Vec<&str> = failures.iter().filter(|f| f.todo).map(|f| f.name.as_str()).collect();
+    let todo: Vec<&str> = failures
+        .iter()
+        .filter(|f| f.todo)
+        .map(|f| f.name.as_str())
+        .collect();
     if passed == 0 && !failures.is_empty() && todo.len() == failures.len() {
         return Outcome::NotStarted;
     }
@@ -306,7 +349,10 @@ fn verdict(success: bool, output: String, cut: bool, passed: u32, failed: u32) -
         _ => todo.join(", "),
     };
     let s = if todo.len() == 1 { "" } else { "s" };
-    let mut shown = format!("{} test{s} still hit {SENTINEL}: {names}\n\nThe other failures:\n\n", todo.len());
+    let mut shown = format!(
+        "{} test{s} still hit {SENTINEL}: {names}\n\nThe other failures:\n\n",
+        todo.len()
+    );
     for f in failures.iter().filter(|f| !f.todo) {
         shown.push_str(&f.report);
     }
@@ -330,8 +376,15 @@ fn failures(output: &str) -> Vec<Failure> {
     let mut found = Vec::new();
     let mut current: Option<Failure> = None;
     for line in output.lines() {
-        if let Some(name) = line.strip_prefix("---- ").and_then(|l| l.strip_suffix(" stdout ----")) {
-            let next = Failure { name: name.to_string(), report: String::new(), todo: false };
+        if let Some(name) = line
+            .strip_prefix("---- ")
+            .and_then(|l| l.strip_suffix(" stdout ----"))
+        {
+            let next = Failure {
+                name: name.to_string(),
+                report: String::new(),
+                todo: false,
+            };
             found.extend(current.replace(next));
         } else if line == "failures:" || line.contains("test result:") {
             found.extend(current.take());
@@ -368,7 +421,10 @@ fn parse_counts(output: &str) -> (u32, u32) {
         return (0, 0);
     };
     let number_before = |word: &str| -> u32 {
-        line.find(word).and_then(|i| line[..i].split_whitespace().last()).and_then(|n| n.parse().ok()).unwrap_or(0)
+        line.find(word)
+            .and_then(|i| line[..i].split_whitespace().last())
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0)
     };
     (number_before(" passed;"), number_before(" failed;"))
 }
@@ -386,10 +442,18 @@ pub fn display_solution(src: &str) -> String {
 pub fn without_tests_mod(src: &str) -> String {
     let lines: Vec<&str> = src.trim_end().lines().collect();
     let n = lines.len();
-    if n < TESTS_MOD.len() || lines[n - TESTS_MOD.len()..].iter().map(|l| l.trim()).ne(TESTS_MOD) {
+    if n < TESTS_MOD.len()
+        || lines[n - TESTS_MOD.len()..]
+            .iter()
+            .map(|l| l.trim())
+            .ne(TESTS_MOD)
+    {
         return src.to_string();
     }
-    let mut code = lines[..n - TESTS_MOD.len()].join("\n").trim_end().to_string();
+    let mut code = lines[..n - TESTS_MOD.len()]
+        .join("\n")
+        .trim_end()
+        .to_string();
     code.push('\n');
     code
 }
@@ -436,12 +500,17 @@ fn sysroot() -> Option<&'static str> {
         .get_or_init(|| {
             let out = Command::new("rustc").args(["--print", "sysroot"]).output();
             let sysroot = match &out {
-                Ok(o) if o.status.success() => Some(String::from_utf8_lossy(&o.stdout).trim().to_string()),
+                Ok(o) if o.status.success() => {
+                    Some(String::from_utf8_lossy(&o.stdout).trim().to_string())
+                }
                 _ => None,
             };
             let sysroot = sysroot.filter(|s| !s.is_empty());
             if sysroot.is_none() {
-                tracing::warn!(?out, "`rustc --print sysroot` failed; rust-project.json will have no sysroot");
+                tracing::warn!(
+                    ?out,
+                    "`rustc --print sysroot` failed; rust-project.json will have no sysroot"
+                );
             }
             sysroot
         })
@@ -461,7 +530,10 @@ pub fn rust_project_json(files: &[PathBuf], data: &Path, build: &Path) -> String
     let crates: Vec<serde_json::Value> = files
         .iter()
         .map(|f| {
-            let root: Vec<String> = f.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+            let root: Vec<String> = f
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect();
             let root = root.join("/");
             serde_json::json!({
                 "root_module": root,
@@ -489,11 +561,19 @@ pub fn rust_project_json(files: &[PathBuf], data: &Path, build: &Path) -> String
         // rust-analyzer needs the std sources spelled out: given only
         // `sysroot` it loads no std, so `todo!`, `Option` and the rest go
         // unresolved and completion is empty. They come with rust-src.
-        let src = Path::new(sysroot).join("lib").join("rustlib").join("src").join("rust").join("library");
+        let src = Path::new(sysroot)
+            .join("lib")
+            .join("rustlib")
+            .join("src")
+            .join("rust")
+            .join("library");
         if src.is_dir() {
             json["sysroot_src"] = src.to_string_lossy().into_owned().into();
         } else {
-            tracing::warn!(?src, "no std sources; `rustup component add rust-src` for rust-analyzer");
+            tracing::warn!(
+                ?src,
+                "no std sources; `rustup component add rust-src` for rust-analyzer"
+            );
         }
     }
     let mut text = serde_json::to_string_pretty(&json).expect("JSON values serialize");
@@ -552,7 +632,11 @@ fn run(cmd: &mut Command, timeout: Option<Duration>, cancel: &Cancel) -> io::Res
     if cancel.is_cancelled() {
         return Err(cancelled());
     }
-    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
     let stdout = Drain::start(child.stdout.take().expect("piped"));
     let stderr = Drain::start(child.stderr.take().expect("piped"));
     let start = Instant::now();
@@ -561,12 +645,23 @@ fn run(cmd: &mut Command, timeout: Option<Duration>, cancel: &Cancel) -> io::Res
     let deadline = Instant::now() + DRAIN_GRACE;
     let ((stdout, cut_out), (stderr, cut_err)) = (stdout.finish(deadline), stderr.finish(deadline));
     let (ended, peak_memory) = waited?;
-    Ok(Ran { ended, stdout, stderr, cut: cut_out || cut_err, runtime, peak_memory })
+    Ok(Ran {
+        ended,
+        stdout,
+        stderr,
+        cut: cut_out || cut_err,
+        runtime,
+        peak_memory,
+    })
 }
 
 /// Wait for `child` to exit, killing it after `timeout` or once `cancel` is
 /// cancelled. If it exits on its own, its peak memory too where known.
-fn wait(child: &mut Child, timeout: Option<Duration>, cancel: &Cancel) -> io::Result<(Ended, Option<u64>)> {
+fn wait(
+    child: &mut Child,
+    timeout: Option<Duration>,
+    cancel: &Cancel,
+) -> io::Result<(Ended, Option<u64>)> {
     let start = Instant::now();
     loop {
         match try_reap(child) {
@@ -609,9 +704,19 @@ fn try_reap(child: &mut Child) -> io::Result<Option<(bool, Option<u64>)>> {
         },
         _ => {
             // Bytes on Apple platforms, kilobytes everywhere else.
-            let unit = if cfg!(target_vendor = "apple") { 1 } else { 1024 };
-            let peak = u64::try_from(usage.ru_maxrss).ok().filter(|&m| m > 0).map(|m| m * unit);
-            Ok(Some((std::process::ExitStatus::from_raw(status).success(), peak)))
+            let unit = if cfg!(target_vendor = "apple") {
+                1
+            } else {
+                1024
+            };
+            let peak = u64::try_from(usage.ru_maxrss)
+                .ok()
+                .filter(|&m| m > 0)
+                .map(|m| m * unit);
+            Ok(Some((
+                std::process::ExitStatus::from_raw(status).success(),
+                peak,
+            )))
         }
     }
 }
@@ -621,15 +726,24 @@ fn try_reap(child: &mut Child) -> io::Result<Option<(bool, Option<u64>)>> {
 #[cfg(windows)]
 fn try_reap(child: &mut Child) -> io::Result<Option<(bool, Option<u64>)>> {
     use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
-    let Some(status) = child.try_wait()? else { return Ok(None) };
-    let size = u32::try_from(std::mem::size_of::<PROCESS_MEMORY_COUNTERS>()).expect("a small struct");
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+    };
+    let Some(status) = child.try_wait()? else {
+        return Ok(None);
+    };
+    let size =
+        u32::try_from(std::mem::size_of::<PROCESS_MEMORY_COUNTERS>()).expect("a small struct");
     // SAFETY: plain integers, for which zero is a valid value.
     let mut counters: PROCESS_MEMORY_COUNTERS = unsafe { std::mem::zeroed() };
     counters.cb = size;
     // SAFETY: the handle is the child's, open until `child` is dropped; `counters` is `size` bytes.
     let ok = unsafe { K32GetProcessMemoryInfo(child.as_raw_handle(), &mut counters, size) } != 0;
-    Ok(Some((status.success(), ok.then_some(counters.PeakWorkingSetSize as u64).filter(|&m| m > 0))))
+    Ok(Some((
+        status.success(),
+        ok.then_some(counters.PeakWorkingSetSize as u64)
+            .filter(|&m| m > 0),
+    )))
 }
 
 #[cfg(not(any(unix, windows)))]
@@ -674,7 +788,10 @@ impl Capped {
     fn into_text(mut self) -> (String, bool) {
         let (mut head, mut tail) = (&self.head[..], &*self.tail.make_contiguous());
         if self.omitted == 0 {
-            return (String::from_utf8_lossy(&[head, tail].concat()).into_owned(), false);
+            return (
+                String::from_utf8_lossy(&[head, tail].concat()).into_owned(),
+                false,
+            );
         }
         let mut omitted = self.omitted;
         if let Some(i) = head.iter().rposition(|&b| b == b'\n') {
@@ -687,7 +804,13 @@ impl Capped {
         }
         let head = String::from_utf8_lossy(head);
         let sep = if head.ends_with('\n') { "" } else { "\n" };
-        (format!("{head}{sep}… {omitted} bytes omitted …\n{}", String::from_utf8_lossy(tail)), true)
+        (
+            format!(
+                "{head}{sep}… {omitted} bytes omitted …\n{}",
+                String::from_utf8_lossy(tail)
+            ),
+            true,
+        )
     }
 }
 
@@ -707,7 +830,10 @@ impl Drain {
             loop {
                 match pipe.read(&mut chunk) {
                     Ok(0) => break,
-                    Ok(n) => shared.lock().unwrap_or_else(|e| e.into_inner()).push(&chunk[..n]),
+                    Ok(n) => shared
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push(&chunk[..n]),
                     Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
                     Err(_) => break,
                 }
@@ -720,7 +846,9 @@ impl Drain {
     /// What was read (see [`Capped::into_text`]): to the end, unless the pipe
     /// is still open at `deadline` (the thread is then left to finish on its own).
     fn finish(self, deadline: Instant) -> (String, bool) {
-        let _ = self.done.recv_timeout(deadline.saturating_duration_since(Instant::now()));
+        let _ = self
+            .done
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()));
         std::mem::take(&mut *self.buf.lock().unwrap_or_else(|e| e.into_inner())).into_text()
     }
 }
@@ -742,7 +870,10 @@ fn remove_stale(path: &Path) -> io::Result<()> {
             Err(e) => {
                 return Err(io::Error::new(
                     e.kind(),
-                    format!("couldn't replace {} ({e}): is another gauntlet testing this problem?", path.display()),
+                    format!(
+                        "couldn't replace {} ({e}): is another gauntlet testing this problem?",
+                        path.display()
+                    ),
                 ));
             }
         }
@@ -804,13 +935,18 @@ mod tests {
         out.push_str("\nfailures:\n\n");
         for (name, msg) in failures {
             out.push_str(&format!("---- tests::{name} stdout ----\n\n"));
-            out.push_str(&format!("thread 'tests::{name}' panicked at x.rs:3:5:\n{msg}\n\n"));
+            out.push_str(&format!(
+                "thread 'tests::{name}' panicked at x.rs:3:5:\n{msg}\n\n"
+            ));
         }
         out.push_str("\nfailures:\n");
         for (name, _) in failures {
             out.push_str(&format!("    tests::{name}\n"));
         }
-        out + &format!("\ntest result: FAILED. {passed} passed; {} failed; 0 ignored;\n", failures.len())
+        out + &format!(
+            "\ntest result: FAILED. {passed} passed; {} failed; 0 ignored;\n",
+            failures.len()
+        )
     }
 
     fn outcome(success: bool, output: &str) -> Outcome {
@@ -824,48 +960,101 @@ mod tests {
         assert!(outcome(true, ok).passed());
         // std::process::exit(0) in the middle of the tests.
         let o = outcome(true, "running 3 tests\n");
-        assert!(matches!(&o, Outcome::Failed(out) if out.contains("std::process::exit")), "{}", o.output());
-        let o = outcome(true, "running 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored;\n");
-        assert!(matches!(&o, Outcome::Failed(out) if out.contains("No tests ran")), "{}", o.output());
+        assert!(
+            matches!(&o, Outcome::Failed(out) if out.contains("std::process::exit")),
+            "{}",
+            o.output()
+        );
+        let o = outcome(
+            true,
+            "running 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored;\n",
+        );
+        assert!(
+            matches!(&o, Outcome::Failed(out) if out.contains("No tests ran")),
+            "{}",
+            o.output()
+        );
     }
 
     #[test]
     fn not_started_only_when_every_failure_is_a_todo() {
         let todo = "not yet implemented";
-        assert!(matches!(outcome(false, &libtest(0, &[("a", todo), ("b", todo)])), Outcome::NotStarted));
+        assert!(matches!(
+            outcome(false, &libtest(0, &[("a", todo), ("b", todo)])),
+            Outcome::NotStarted
+        ));
         // One real failure among the todo!()s: it's shown, under a count.
-        let o = outcome(false, &libtest(0, &[("a", todo), ("b", "assertion `left == right` failed"), ("c", todo)]));
-        let Outcome::Failed(out) = o else { panic!("{}", o.output()) };
-        assert!(out.starts_with("2 tests still hit todo!(): tests::a, tests::c\n"), "{out}");
-        assert!(out.contains("---- tests::b stdout ----\n\nthread 'tests::b' panicked"), "{out}");
+        let o = outcome(
+            false,
+            &libtest(
+                0,
+                &[
+                    ("a", todo),
+                    ("b", "assertion `left == right` failed"),
+                    ("c", todo),
+                ],
+            ),
+        );
+        let Outcome::Failed(out) = o else {
+            panic!("{}", o.output())
+        };
+        assert!(
+            out.starts_with("2 tests still hit todo!(): tests::a, tests::c\n"),
+            "{out}"
+        );
+        assert!(
+            out.contains("---- tests::b stdout ----\n\nthread 'tests::b' panicked"),
+            "{out}"
+        );
         assert!(out.contains("assertion `left == right` failed"), "{out}");
-        assert!(!out.contains("tests::a stdout") && out.ends_with("3 failed; 0 ignored;\n"), "{out}");
+        assert!(
+            !out.contains("tests::a stdout") && out.ends_with("3 failed; 0 ignored;\n"),
+            "{out}"
+        );
         // Some passed, the rest todo!(): started.
         let o = outcome(false, &libtest(2, &[("a", todo)]));
-        assert!(matches!(&o, Outcome::Failed(out) if out.starts_with("1 test still hit todo!(): tests::a\n")));
+        assert!(
+            matches!(&o, Outcome::Failed(out) if out.starts_with("1 test still hit todo!(): tests::a\n"))
+        );
         // A crash with no failure report isn't a todo!(), even if one was hit.
-        assert!(matches!(outcome(false, "running 2 tests\nnot yet implemented\nAbort trap"), Outcome::Failed(_)));
+        assert!(matches!(
+            outcome(false, "running 2 tests\nnot yet implemented\nAbort trap"),
+            Outcome::Failed(_)
+        ));
     }
 
     #[test]
     fn endless_output_keeps_its_start_and_end() {
         const SUMMARY: &[u8] = b"\ntest result: ok. 1 passed; 0 failed; 0 ignored;\n";
         let flood = 5_000_000;
-        let pipe = b"running 1 test\n".chain(io::repeat(b'x').take(flood)).chain(SUMMARY);
+        let pipe = b"running 1 test\n"
+            .chain(io::repeat(b'x').take(flood))
+            .chain(SUMMARY);
         let (text, cut) = Drain::start(pipe).finish(Instant::now() + Duration::from_secs(10));
         assert!(cut);
         // The partial lines either side of the gap go too.
         let omitted = flood + 1;
-        assert_eq!(text, format!("running 1 test\n… {omitted} bytes omitted …\n{}", &str_of(SUMMARY)[1..]));
+        assert_eq!(
+            text,
+            format!(
+                "running 1 test\n… {omitted} bytes omitted …\n{}",
+                &str_of(SUMMARY)[1..]
+            )
+        );
         assert_eq!(parse_counts(&text), (1, 0));
         assert!(verdict(true, text, true, 1, 0).passed());
 
-        let (text, cut) = Drain::start(&b"short\n"[..]).finish(Instant::now() + Duration::from_secs(10));
+        let (text, cut) =
+            Drain::start(&b"short\n"[..]).finish(Instant::now() + Duration::from_secs(10));
         assert_eq!((text.as_str(), cut), ("short\n", false));
         // No line breaks to cut at: still bounded.
-        let (text, cut) = Drain::start(io::repeat(b'y').take(1 << 20)).finish(Instant::now() + Duration::from_secs(10));
+        let (text, cut) = Drain::start(io::repeat(b'y').take(1 << 20))
+            .finish(Instant::now() + Duration::from_secs(10));
         assert!(cut && text.len() < KEEP_HEAD + KEEP_TAIL + 64);
-        assert!(text.contains(&format!("… {} bytes omitted …", (1 << 20) - KEEP_HEAD - KEEP_TAIL)));
+        assert!(text.contains(&format!(
+            "… {} bytes omitted …",
+            (1 << 20) - KEEP_HEAD - KEEP_TAIL
+        )));
     }
 
     fn str_of(b: &[u8]) -> &str {
@@ -884,89 +1073,157 @@ mod tests {
         let template = "// T\nfn a() {}\n\n#[cfg(test)]\n#[path = \"tests.rs\"]\nmod tests;\n";
         assert_eq!(without_tests_mod(template), "// T\nfn a() {}\n");
         assert_eq!(without_tests_mod("fn a() {}\n"), "fn a() {}\n");
-        assert_eq!(without_tests_mod("#[cfg(test)]\nmod tests;\n"), "#[cfg(test)]\nmod tests;\n");
+        assert_eq!(
+            without_tests_mod("#[cfg(test)]\nmod tests;\n"),
+            "#[cfg(test)]\nmod tests;\n"
+        );
         let attached = attach_tests("fn a() {}", Path::new("/c/x/tests.rs"));
         assert!(attached.starts_with("fn a() {}\n\n"), "{attached}");
-        assert!(attached.ends_with("#[cfg(test)]\n#[path = \"/c/x/tests.rs\"]\nmod tests;\n"), "{attached}");
+        assert!(
+            attached.ends_with("#[cfg(test)]\n#[path = \"/c/x/tests.rs\"]\nmod tests;\n"),
+            "{attached}"
+        );
         // CRLF from an editor on Windows: still a line of its own.
-        assert!(attach_tests("fn a() {}\r\n", Path::new("t.rs")).starts_with("fn a() {}\r\n\n// Added"));
+        assert!(
+            attach_tests("fn a() {}\r\n", Path::new("t.rs")).starts_with("fn a() {}\r\n\n// Added")
+        );
     }
 
     #[test]
     fn windows_paths_are_written_as_valid_literals() {
-        let path = r"C:\Users\A B\AppData\Local\gauntlet\content\0.1.0-ab\05_two\01_three_sum\tests.rs";
+        let path =
+            r"C:\Users\A B\AppData\Local\gauntlet\content\0.1.0-ab\05_two\01_three_sum\tests.rs";
         let attached = attach_tests("fn a() {}\n", Path::new(path));
         let want = r#"#[path = "C:\\Users\\A B\\AppData\\Local\\gauntlet\\content\\0.1.0-ab\\05_two\\01_three_sum\\tests.rs"]"#;
         assert!(attached.contains(&format!("\n{want}\n")), "{attached}");
         // Escapes that would otherwise change the path: \t, \n, \u, \x, \".
-        assert_eq!(string_literal(r"C:\tmp\new\u{1}\x41"), r#""C:\\tmp\\new\\u{1}\\x41""#);
+        assert_eq!(
+            string_literal(r"C:\tmp\new\u{1}\x41"),
+            r#""C:\\tmp\\new\\u{1}\\x41""#
+        );
         assert_eq!(string_literal("a \"b\"\tc\u{7}"), r#""a \"b\"\tc\u{7}""#);
-        assert_eq!(string_literal("/home/u/ünïcode/tests.rs"), "\"/home/u/ünïcode/tests.rs\"");
+        assert_eq!(
+            string_literal("/home/u/ünïcode/tests.rs"),
+            "\"/home/u/ünïcode/tests.rs\""
+        );
     }
 
     /// A scratch problem: `tests.rs` and a working file elsewhere.
     fn scratch(name: &str, tests: &str) -> (PathBuf, Env) {
-        let dir = std::env::temp_dir().join(format!("gauntlet-runner-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("gauntlet-runner-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("content")).unwrap();
         fs::write(dir.join("content/tests.rs"), tests).unwrap();
-        let env = Env { build_dir: dir.join("build"), timeout: Duration::from_secs(30), cancel: Cancel::default() };
+        let env = Env {
+            build_dir: dir.join("build"),
+            timeout: Duration::from_secs(30),
+            cancel: Cancel::default(),
+        };
         (dir, env)
     }
 
     #[test]
     fn diagnostics_name_the_working_file() {
-        let tests =
-            "use super::*;\n#[test]\nfn two() { assert_eq!(double(1), 2); }\n#[test]\nfn three() { triple(1); }\n";
+        let tests = "use super::*;\n#[test]\nfn two() { assert_eq!(double(1), 2); }\n#[test]\nfn three() { triple(1); }\n";
         let (dir, env) = scratch("diag", tests);
         // Joined part by part, as the workspace does: `\` on Windows.
         let file = dir.join("data").join("runs").join("2").join("double.rs");
         let tests = dir.join("content").join("tests.rs");
-        let code = |source: &'static str| Code { file: &file, source, tests: &tests };
+        let code = |source: &'static str| Code {
+            file: &file,
+            source,
+            tests: &tests,
+        };
         let generated = env.build_dir.join("double.rs");
         let shown = file.display().to_string();
 
         // A compile error: on line 3 of the working file.
-        let broken =
-            "// header\npub fn double(x: i32) -> i32 {\n    x * \"2\"\n}\npub fn triple(x: i32) -> i32 { todo!() }\n";
+        let broken = "// header\npub fn double(x: i32) -> i32 {\n    x * \"2\"\n}\npub fn triple(x: i32) -> i32 { todo!() }\n";
         let r = env.run_tests("double", &code(broken), false).unwrap();
-        let Outcome::CompileError(err) = &r.outcome else { panic!("{}", r.outcome.output()) };
+        let Outcome::CompileError(err) = &r.outcome else {
+            panic!("{}", r.outcome.output())
+        };
         assert!(err.contains(&format!("{shown}:3:")), "{err}");
         assert!(!err.contains(&generated.display().to_string()), "{err}");
 
         // A failing assertion in the tests, and a panic located in the working file.
-        let wrong =
-            "// header\npub fn double(x: i32) -> i32 {\n    x * 3\n}\npub fn triple(x: i32) -> i32 { panic!() }\n";
+        let wrong = "// header\npub fn double(x: i32) -> i32 {\n    x * 3\n}\npub fn triple(x: i32) -> i32 { panic!() }\n";
         let r = env.run_tests("double", &code(wrong), false).unwrap();
-        let Outcome::Failed(out) = &r.outcome else { panic!("{}", r.outcome.output()) };
-        assert!(out.contains("left: 3") && out.contains(&format!("{}:3", tests.display())), "{out}");
-        assert!(out.contains(&format!("{shown}:5:")), "the panic is in the working file: {out}");
+        let Outcome::Failed(out) = &r.outcome else {
+            panic!("{}", r.outcome.output())
+        };
+        assert!(
+            out.contains("left: 3") && out.contains(&format!("{}:3", tests.display())),
+            "{out}"
+        );
+        assert!(
+            out.contains(&format!("{shown}:5:")),
+            "the panic is in the working file: {out}"
+        );
         assert_eq!((r.passed, r.failed), (0, 2));
 
         // Half done: the real failure, under a count of the todo!()s.
-        let half = "pub fn double(x: i32) -> i32 { x * 3 }\npub fn triple(x: i32) -> i32 { todo!() }\n";
+        let half =
+            "pub fn double(x: i32) -> i32 { x * 3 }\npub fn triple(x: i32) -> i32 { todo!() }\n";
         let r = env.run_tests("double", &code(half), false).unwrap();
-        let Outcome::Failed(out) = &r.outcome else { panic!("{}", r.outcome.output()) };
-        assert!(out.starts_with("1 test still hit todo!(): tests::three\n"), "{out}");
-        assert!(out.contains("left: 3") && !out.contains("tests::three stdout"), "{out}");
+        let Outcome::Failed(out) = &r.outcome else {
+            panic!("{}", r.outcome.output())
+        };
+        assert!(
+            out.starts_with("1 test still hit todo!(): tests::three\n"),
+            "{out}"
+        );
+        assert!(
+            out.contains("left: 3") && !out.contains("tests::three stdout"),
+            "{out}"
+        );
 
         // Their own `mod tests`: explained.
         let own = "pub fn double(x: i32) -> i32 { x * 2 }\npub fn triple(x: i32) -> i32 { x * 3 }\nmod tests {}\n";
         let r = env.run_tests("double", &code(own), false).unwrap();
-        let Outcome::CompileError(err) = &r.outcome else { panic!("{}", r.outcome.output()) };
-        assert!(err.contains("declares its own `mod tests`") && err.contains("3 | mod tests {}"), "{err}");
+        let Outcome::CompileError(err) = &r.outcome else {
+            panic!("{}", r.outcome.output())
+        };
+        assert!(
+            err.contains("declares its own `mod tests`") && err.contains("3 | mod tests {}"),
+            "{err}"
+        );
 
-        let right = "pub fn double(x: i32) -> i32 { x * 2 }\npub fn triple(x: i32) -> i32 { x * 3 }\n";
-        assert!(env.run_tests("double", &code(right), false).unwrap().outcome.passed());
-        assert!(binary(&env.build_dir, "double").is_file(), "built as {}", binary(&env.build_dir, "double").display());
+        let right =
+            "pub fn double(x: i32) -> i32 { x * 2 }\npub fn triple(x: i32) -> i32 { x * 3 }\n";
+        assert!(
+            env.run_tests("double", &code(right), false)
+                .unwrap()
+                .outcome
+                .passed()
+        );
+        assert!(
+            binary(&env.build_dir, "double").is_file(),
+            "built as {}",
+            binary(&env.build_dir, "double").display()
+        );
         // Saved with CRLF line endings: the same.
         let crlf = right.replace('\n', "\r\n");
-        let r = env.run_tests("double", &Code { file: &file, source: &crlf, tests: &tests }, false).unwrap();
+        let r = env
+            .run_tests(
+                "double",
+                &Code {
+                    file: &file,
+                    source: &crlf,
+                    tests: &tests,
+                },
+                false,
+            )
+            .unwrap();
         assert!(r.outcome.passed(), "{}", r.outcome.output());
 
         // Cancelled: nothing more runs.
         env.cancel.cancel();
-        let err = env.run_tests("double", &code(right), false).err().expect("cancelled");
+        let err = env
+            .run_tests("double", &code(right), false)
+            .err()
+            .expect("cancelled");
         assert_eq!(err.kind(), io::ErrorKind::Interrupted);
         let _ = fs::remove_dir_all(&dir);
     }
@@ -974,9 +1231,13 @@ mod tests {
     #[test]
     fn a_missing_linker_gets_a_hint() {
         let stderr =
-            "error: linker `cc` not found\n  |\n  = note: No such file or directory (os error 2)\n".to_string();
+            "error: linker `cc` not found\n  |\n  = note: No such file or directory (os error 2)\n"
+                .to_string();
         let explained = explain_compile_error(stderr.clone());
-        assert!(explained.starts_with(&stderr) && explained.len() > stderr.len(), "{explained}");
+        assert!(
+            explained.starts_with(&stderr) && explained.len() > stderr.len(),
+            "{explained}"
+        );
         let ordinary = "error[E0425]: cannot find value `x` in this scope\n".to_string();
         assert_eq!(explain_compile_error(ordinary.clone()), ordinary);
     }
@@ -984,7 +1245,13 @@ mod tests {
     #[test]
     fn test_binaries_have_the_platform_suffix() {
         let bin = binary(Path::new("build"), "trees/invert-solution");
-        assert_eq!(bin, Path::new("build").join(format!("trees__invert-solution{}", std::env::consts::EXE_SUFFIX)));
+        assert_eq!(
+            bin,
+            Path::new("build").join(format!(
+                "trees__invert-solution{}",
+                std::env::consts::EXE_SUFFIX
+            ))
+        );
         if cfg!(windows) {
             assert!(bin.to_string_lossy().ends_with(".exe"));
         }
@@ -992,7 +1259,8 @@ mod tests {
 
     #[test]
     fn stale_binaries_are_removed() {
-        let dir = std::env::temp_dir().join(format!("gauntlet-runner-stale-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("gauntlet-runner-stale-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let bin = binary(&dir, "x");
         remove_stale(&bin).expect("nothing there is fine");
@@ -1004,7 +1272,10 @@ mod tests {
 
     #[test]
     fn solution_display_stops_at_the_tests() {
-        assert_eq!(display_solution("fn a() {}\n\n#[cfg(test)]\nmod tests;\n"), "fn a() {}");
+        assert_eq!(
+            display_solution("fn a() {}\n\n#[cfg(test)]\nmod tests;\n"),
+            "fn a() {}"
+        );
     }
 
     #[test]
@@ -1012,27 +1283,53 @@ mod tests {
         // Joined with the platform's separator, written with `/`.
         let weird = Path::new("runs").join("3").join("we\"ird ' päth.rs");
         let files = [PathBuf::from("two_sum.rs"), weird];
-        let json: serde_json::Value =
-            serde_json::from_str(&rust_project_json(&files, Path::new("/data"), Path::new("/build"))).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&rust_project_json(
+            &files,
+            Path::new("/data"),
+            Path::new("/build"),
+        ))
+        .unwrap();
         let crates = json["crates"].as_array().unwrap();
-        let roots: Vec<&str> = crates.iter().map(|c| c["root_module"].as_str().unwrap()).collect();
+        let roots: Vec<&str> = crates
+            .iter()
+            .map(|c| c["root_module"].as_str().unwrap())
+            .collect();
         assert_eq!(roots, ["two_sum.rs", "runs/3/we\"ird ' päth.rs"]);
         #[cfg(unix)]
         {
             // A backslash is just a character in a Unix file name.
-            let json = rust_project_json(&[PathBuf::from("a\\b.rs")], Path::new("/data"), Path::new("/build"));
+            let json = rust_project_json(
+                &[PathBuf::from("a\\b.rs")],
+                Path::new("/data"),
+                Path::new("/build"),
+            );
             let json: serde_json::Value = serde_json::from_str(&json).unwrap();
             assert_eq!(json["crates"][0]["root_module"], "a\\b.rs");
         }
         assert_eq!(json["crates"][0]["edition"], EDITION);
         // Each crate is labelled with its path, which the flycheck runnable
         // hands to clippy-driver from the data directory.
-        assert_eq!(json["crates"][1]["build"]["label"], "runs/3/we\"ird ' päth.rs");
+        assert_eq!(
+            json["crates"][1]["build"]["label"],
+            "runs/3/we\"ird ' päth.rs"
+        );
         let flycheck = &json["runnables"][0];
-        assert_eq!((&flycheck["kind"], &flycheck["program"]), (&"flycheck".into(), &"clippy-driver".into()));
-        assert_eq!(flycheck["cwd"], Path::new("/data").to_string_lossy().as_ref());
-        assert_eq!(flycheck["args"].as_array().unwrap().last().unwrap(), "{label}");
-        assert!(json.get("sysroot").is_none_or(|s| s.as_str().is_some_and(|s| !s.is_empty())));
+        assert_eq!(
+            (&flycheck["kind"], &flycheck["program"]),
+            (&"flycheck".into(), &"clippy-driver".into())
+        );
+        assert_eq!(
+            flycheck["cwd"],
+            Path::new("/data").to_string_lossy().as_ref()
+        );
+        assert_eq!(
+            flycheck["args"].as_array().unwrap().last().unwrap(),
+            "{label}"
+        );
+        assert!(
+            json.get("sysroot")
+                .is_none_or(|s| s.as_str().is_some_and(|s| !s.is_empty()))
+        );
         if let Some(src) = json.get("sysroot_src") {
             let src = Path::new(src.as_str().unwrap());
             assert!(src.starts_with(json["sysroot"].as_str().unwrap()) && src.ends_with("library"));
@@ -1072,7 +1369,10 @@ mod tests {
 
     #[test]
     fn captures_output_and_status() {
-        let mut cmd = shell("echo out; echo err >&2; exit 3", "echo out&(echo err)1>&2&exit /b 3");
+        let mut cmd = shell(
+            "echo out; echo err >&2; exit 3",
+            "echo out&(echo err)1>&2&exit /b 3",
+        );
         let f = run(&mut cmd, Some(Duration::from_secs(10)), &Cancel::default()).unwrap();
         assert_eq!(f.ended, Ended::Exited(false));
         assert_eq!(trimmed_lines(&f.stdout), ["out"]);
@@ -1085,10 +1385,18 @@ mod tests {
     #[test]
     fn kills_after_the_timeout() {
         let started = Instant::now();
-        let f = run(&mut sleeper(5), Some(Duration::from_millis(100)), &Cancel::default()).unwrap();
+        let f = run(
+            &mut sleeper(5),
+            Some(Duration::from_millis(100)),
+            &Cancel::default(),
+        )
+        .unwrap();
         assert_eq!(f.ended, Ended::TimedOut);
         assert!(f.runtime < Duration::from_secs(4));
-        assert!(started.elapsed() < Duration::from_secs(4), "killed and reaped, not waited out");
+        assert!(
+            started.elapsed() < Duration::from_secs(4),
+            "killed and reaped, not waited out"
+        );
     }
 
     #[test]
@@ -1096,9 +1404,18 @@ mod tests {
         // The shell is killed; the sleep it started keeps its stdout open.
         let mut cmd = shell("sleep 5; echo done", "ping -n 6 127.0.0.1 & echo done");
         let started = Instant::now();
-        let f = run(&mut cmd, Some(Duration::from_millis(300)), &Cancel::default()).unwrap();
+        let f = run(
+            &mut cmd,
+            Some(Duration::from_millis(300)),
+            &Cancel::default(),
+        )
+        .unwrap();
         assert_eq!(f.ended, Ended::TimedOut);
-        assert!(started.elapsed() < Duration::from_secs(3), "took {:?}", started.elapsed());
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "took {:?}",
+            started.elapsed()
+        );
     }
 
     #[test]
@@ -1113,8 +1430,14 @@ mod tests {
         let f = run(&mut sleeper(5), None, &cancel).unwrap();
         stop.join().unwrap();
         assert_eq!(f.ended, Ended::Cancelled);
-        assert!(started.elapsed() < Duration::from_secs(4), "took {:?}", started.elapsed());
-        let again = run(&mut sleeper(5), None, &cancel).err().expect("cancelled before it starts");
+        assert!(
+            started.elapsed() < Duration::from_secs(4),
+            "took {:?}",
+            started.elapsed()
+        );
+        let again = run(&mut sleeper(5), None, &cancel)
+            .err()
+            .expect("cancelled before it starts");
         assert_eq!(again.kind(), io::ErrorKind::Interrupted);
     }
 }

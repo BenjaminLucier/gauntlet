@@ -55,12 +55,18 @@ pub fn memory(bytes: u64) -> String {
 
 /// How many times something else: `1.3×`, ` 12×`, four columns up to 999×.
 pub fn ratio(r: f64) -> String {
-    if r < 9.95 { format!("{r:.1}×") } else { format!("{r:>3.0}×") }
+    if r < 9.95 {
+        format!("{r:.1}×")
+    } else {
+        format!("{r:>3.0}×")
+    }
 }
 
 /// `2026-11-11 17:42` in local time.
 pub fn local(dt: Timestamp) -> String {
-    dt.to_zoned_datetime(TimeZone::system()).strftime("%Y-%m-%d %H:%M").to_string()
+    dt.to_zoned_datetime(TimeZone::system())
+        .strftime("%Y-%m-%d %H:%M")
+        .to_string()
 }
 
 /// Seconds as a stopwatch reading: `4:12`.
@@ -88,12 +94,18 @@ mod tests {
         assert_eq!(runtime(9_994), "9.99 s");
         assert_eq!(runtime(9_996), "10.0 s");
         assert_eq!(runtime(15_000), "15.0 s");
-        for (bytes, shown) in
-            [(2_621_440, "2.5 MB"), (43_000_000, " 41 MB"), (136_314_880, "130 MB"), (1 << 30, "1.0 GB")]
-        {
+        for (bytes, shown) in [
+            (2_621_440, "2.5 MB"),
+            (43_000_000, " 41 MB"),
+            (136_314_880, "130 MB"),
+            (1 << 30, "1.0 GB"),
+        ] {
             assert_eq!(memory(bytes), shown);
         }
-        assert_eq!([ratio(1.26), ratio(10.5), ratio(120.0)], ["1.3×", " 10×", "120×"]);
+        assert_eq!(
+            [ratio(1.26), ratio(10.5), ratio(120.0)],
+            ["1.3×", " 10×", "120×"]
+        );
         assert_eq!(secs(252.7), "4:12");
         assert_eq!(delta(-12.0), "-0:12");
         assert_eq!(delta(63.0), "+1:03");

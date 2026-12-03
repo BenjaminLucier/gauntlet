@@ -66,9 +66,17 @@ impl Base {
     pub fn detect() -> Result<Base> {
         use etcetera::BaseStrategy;
         let s = etcetera::choose_base_strategy().context("finding the home directory")?;
-        let base = Base { data: s.data_dir(), cache: s.cache_dir(), state: s.state_dir() };
+        let base = Base {
+            data: s.data_dir(),
+            cache: s.cache_dir(),
+            state: s.state_dir(),
+        };
         // etcetera's XDG strategy reads them already.
-        Ok(if cfg!(windows) { base.with_xdg(|key| std::env::var_os(key)) } else { base })
+        Ok(if cfg!(windows) {
+            base.with_xdg(|key| std::env::var_os(key))
+        } else {
+            base
+        })
     }
 
     /// Each XDG base directory variable that's set to an absolute path
@@ -104,12 +112,19 @@ impl Dirs {
 
     /// `env` looks up an environment variable; empty counts as unset.
     pub fn resolve(env: impl Fn(&str) -> Option<OsString>, base: &Base) -> Dirs {
-        let var = |key: &str| env(key).filter(|v| !v.is_empty()).map(|v| absolute(Path::new(&v)));
+        let var = |key: &str| {
+            env(key)
+                .filter(|v| !v.is_empty())
+                .map(|v| absolute(Path::new(&v)))
+        };
         let cache = base.cache.join(APP);
         Dirs {
             data: base.data.join(APP),
             content_override: var("GAUNTLET_CONTENT_DIR"),
-            state: base.state.as_ref().map_or_else(|| cache.clone(), |s| s.join(APP)),
+            state: base
+                .state
+                .as_ref()
+                .map_or_else(|| cache.clone(), |s| s.join(APP)),
             cache,
         }
     }
@@ -135,7 +150,10 @@ impl Dirs {
             .with_context(|| format!("extracting the problems into {}", show(&root)))?;
         // Held until gauntlet exits, so no other version removes them meanwhile.
         static IN_USE: Mutex<Vec<File>> = Mutex::new(Vec::new());
-        IN_USE.lock().unwrap_or_else(|e| e.into_inner()).push(in_use);
+        IN_USE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(in_use);
         Ok(dir)
     }
 }
@@ -148,7 +166,13 @@ fn absolute(path: &Path) -> PathBuf {
 /// Windows, where `~` means nothing to the shell or Explorer.
 pub fn show(path: &Path) -> String {
     static HOME: OnceLock<Option<PathBuf>> = OnceLock::new();
-    let home = HOME.get_or_init(|| if cfg!(windows) { None } else { etcetera::home_dir().ok() });
+    let home = HOME.get_or_init(|| {
+        if cfg!(windows) {
+            None
+        } else {
+            etcetera::home_dir().ok()
+        }
+    });
     show_from(path, home.as_deref())
 }
 
@@ -268,7 +292,9 @@ fn rename_dir(from: &Path, to: &Path) -> io::Result<()> {
 /// `key` that no gauntlet is using, and temporary directories abandoned for
 /// an hour. Best effort: whatever can't be removed now is tried next time.
 fn remove_other_keys(root: &Path, key: &str) {
-    let Ok(entries) = fs::read_dir(root) else { return };
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
     let an_hour_ago = SystemTime::now() - Duration::from_secs(3600);
     let mine = format!("{key}.lock");
     for entry in entries.filter_map(Result::ok) {
@@ -279,7 +305,11 @@ fn remove_other_keys(root: &Path, key: &str) {
         }
         if name.starts_with(".tmp-") {
             // Someone else's extraction in progress, unless it's been abandoned.
-            if entry.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < an_hour_ago) {
+            if entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .is_ok_and(|t| t < an_hour_ago)
+            {
                 let _ = fs::remove_dir_all(&path);
             }
             continue;
@@ -287,7 +317,9 @@ fn remove_other_keys(root: &Path, key: &str) {
         // A key's directory, or the lock of one whose directory is gone.
         let other = name.strip_suffix(".lock").unwrap_or(&name);
         let lock_path = root.join(format!("{other}.lock"));
-        let Ok(lock) = open_lock(&lock_path) else { continue };
+        let Ok(lock) = open_lock(&lock_path) else {
+            continue;
+        };
         if fs4::FileExt::try_lock(&lock).is_ok() {
             let _ = fs::remove_dir_all(root.join(other));
             // Deleted while still held, so no one can lock it in between. On
@@ -298,7 +330,11 @@ fn remove_other_keys(root: &Path, key: &str) {
 }
 
 fn open_lock(path: &Path) -> io::Result<File> {
-    File::options().create(true).truncate(false).write(true).open(path)
+    File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)
 }
 
 // ---- The data directory -----------------------------------------------------
@@ -317,10 +353,13 @@ pub fn lock(data: &Path) -> Result<Lock> {
     // Spelled out: newer std has an inherent `File::try_lock` with another error type.
     match fs4::FileExt::try_lock(&file) {
         Ok(()) => Ok(Lock { _file: file }),
-        Err(fs4::TryLockError::WouldBlock) => {
-            Err(user(format!("another gauntlet already has {} open; close it first", show(data))))
+        Err(fs4::TryLockError::WouldBlock) => Err(user(format!(
+            "another gauntlet already has {} open; close it first",
+            show(data)
+        ))),
+        Err(fs4::TryLockError::Error(e)) => {
+            Err(e).with_context(|| format!("locking {}", show(&path)))
         }
-        Err(fs4::TryLockError::Error(e)) => Err(e).with_context(|| format!("locking {}", show(&path))),
     }
 }
 
@@ -346,7 +385,9 @@ pub fn reset(data: &Path, build: &Path, lock: Lock) -> io::Result<Vec<PathBuf>> 
     if data.is_dir() {
         for entry in fs::read_dir(data)?.filter_map(Result::ok) {
             let path = entry.path();
-            if path.extension().is_some_and(|e| e == "rs") && entry.file_type().is_ok_and(|t| t.is_file()) {
+            if path.extension().is_some_and(|e| e == "rs")
+                && entry.file_type().is_ok_and(|t| t.is_file())
+            {
                 remove(path)?;
             }
         }
@@ -354,7 +395,9 @@ pub fn reset(data: &Path, build: &Path, lock: Lock) -> io::Result<Vec<PathBuf>> 
         // held, so no other gauntlet can be locking a file that's no longer
         // there. Windows removes it once it's closed, so only then can the
         // directory go. Failing that, the directory stays.
-        let rest: Vec<OsString> = fs::read_dir(data)?.filter_map(|e| Some(e.ok()?.file_name())).collect();
+        let rest: Vec<OsString> = fs::read_dir(data)?
+            .filter_map(|e| Some(e.ok()?.file_name()))
+            .collect();
         if rest.iter().all(|name| name == LOCK) {
             let _ = fs::remove_file(data.join(LOCK));
             drop(lock);
@@ -386,11 +429,19 @@ mod tests {
 
     /// An absolute path on this platform: `/repo/content` has no drive on Windows.
     fn absolute_path(unix: &str) -> PathBuf {
-        if cfg!(windows) { PathBuf::from(format!("C:{unix}")) } else { PathBuf::from(unix) }
+        if cfg!(windows) {
+            PathBuf::from(format!("C:{unix}"))
+        } else {
+            PathBuf::from(unix)
+        }
     }
 
     fn env<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<OsString> + 'a {
-        move |key| vars.iter().find(|(k, _)| *k == key).map(|(_, v)| OsString::from(v))
+        move |key| {
+            vars.iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, v)| OsString::from(v))
+        }
     }
 
     #[test]
@@ -399,22 +450,45 @@ mod tests {
         assert_eq!(d.data, Path::new("/home/u/.local/share/gauntlet"));
         assert_eq!(d.content_override, None);
         assert_eq!(d.build_dir(), Path::new("/home/u/.cache/gauntlet/build"));
-        assert_eq!(d.log_file(), Path::new("/home/u/.local/state/gauntlet/gauntlet.log"));
+        assert_eq!(
+            d.log_file(),
+            Path::new("/home/u/.local/state/gauntlet/gauntlet.log")
+        );
 
         let repo = absolute_path("/repo/content");
         let repo_var = repo.to_string_lossy().into_owned();
         let d = Dirs::resolve(env(&[("GAUNTLET_CONTENT_DIR", &repo_var)]), &base());
-        assert_eq!(d.data, Path::new("/home/u/.local/share/gauntlet"), "the data stays put");
+        assert_eq!(
+            d.data,
+            Path::new("/home/u/.local/share/gauntlet"),
+            "the data stays put"
+        );
         assert_eq!(d.content_override.as_deref(), Some(repo.as_path()));
         assert_eq!(d.content_dir().unwrap(), repo, "used as-is");
-        assert_eq!(d.cache, Path::new("/home/u/.cache/gauntlet"), "the cache stays put");
+        assert_eq!(
+            d.cache,
+            Path::new("/home/u/.cache/gauntlet"),
+            "the cache stays put"
+        );
 
         // Empty is unset; relative is made absolute; no state dir means the cache.
         let d = Dirs::resolve(env(&[("GAUNTLET_CONTENT_DIR", "")]), &base());
         assert_eq!(d.content_override, None);
-        let d = Dirs::resolve(env(&[("GAUNTLET_CONTENT_DIR", "content")]), &Base { state: None, ..base() });
-        assert_eq!(d.content_override, Some(std::env::current_dir().unwrap().join("content")));
-        assert_eq!(d.log_file(), Path::new("/home/u/.cache/gauntlet/gauntlet.log"));
+        let d = Dirs::resolve(
+            env(&[("GAUNTLET_CONTENT_DIR", "content")]),
+            &Base {
+                state: None,
+                ..base()
+            },
+        );
+        assert_eq!(
+            d.content_override,
+            Some(std::env::current_dir().unwrap().join("content"))
+        );
+        assert_eq!(
+            d.log_file(),
+            Path::new("/home/u/.cache/gauntlet/gauntlet.log")
+        );
     }
 
     #[test]
@@ -428,16 +502,35 @@ mod tests {
         assert_eq!(b.data, Path::new(r"C:\Users\A B\AppData\Roaming"));
         assert_eq!(b.state, None, "the log goes in the cache dir");
         let d = Dirs::resolve(env(&[]), &b);
-        assert_eq!(d.log_file(), Path::new(r"C:\Users\A B\AppData\Local").join("gauntlet").join("gauntlet.log"));
+        assert_eq!(
+            d.log_file(),
+            Path::new(r"C:\Users\A B\AppData\Local")
+                .join("gauntlet")
+                .join("gauntlet.log")
+        );
 
-        let (data, cache, state) =
-            (absolute_path("/w/dev/data"), absolute_path("/w/dev/cache"), absolute_path("/w/st"));
-        let (data_s, cache_s, state_s) = (data.to_string_lossy(), cache.to_string_lossy(), state.to_string_lossy());
-        let vars = [("XDG_DATA_HOME", &*data_s), ("XDG_CACHE_HOME", &*cache_s), ("XDG_STATE_HOME", &*state_s)];
+        let (data, cache, state) = (
+            absolute_path("/w/dev/data"),
+            absolute_path("/w/dev/cache"),
+            absolute_path("/w/st"),
+        );
+        let (data_s, cache_s, state_s) = (
+            data.to_string_lossy(),
+            cache.to_string_lossy(),
+            state.to_string_lossy(),
+        );
+        let vars = [
+            ("XDG_DATA_HOME", &*data_s),
+            ("XDG_CACHE_HOME", &*cache_s),
+            ("XDG_STATE_HOME", &*state_s),
+        ];
         let b = windows().with_xdg(env(&vars));
         assert_eq!((b.data, b.cache, b.state), (data, cache, Some(state)));
         // Relative or empty: ignored, as the XDG spec says.
-        let b = windows().with_xdg(env(&[("XDG_DATA_HOME", "target/dev/data"), ("XDG_CACHE_HOME", "")]));
+        let b = windows().with_xdg(env(&[
+            ("XDG_DATA_HOME", "target/dev/data"),
+            ("XDG_CACHE_HOME", ""),
+        ]));
         assert_eq!(b.data, Path::new(r"C:\Users\A B\AppData\Roaming"));
         assert_eq!(b.cache, Path::new(r"C:\Users\A B\AppData\Local"));
     }
@@ -445,7 +538,10 @@ mod tests {
     #[test]
     fn home_is_abbreviated() {
         let home = Some(Path::new("/home/u"));
-        assert_eq!(show_from(Path::new("/home/u/.local/share/gauntlet"), home), "~/.local/share/gauntlet");
+        assert_eq!(
+            show_from(Path::new("/home/u/.local/share/gauntlet"), home),
+            "~/.local/share/gauntlet"
+        );
         assert_eq!(show_from(Path::new("/home/u"), home), "~");
         assert_eq!(show_from(Path::new("/home/user2/x"), home), "/home/user2/x");
         assert_eq!(show_from(Path::new("/tmp/x"), None), "/tmp/x");
@@ -455,23 +551,34 @@ mod tests {
     fn extracts_once_per_key() {
         let s = Scratch::new("extract");
         let root = s.0.join("content");
-        let v1: [(&Path, &[u8]); 2] =
-            [(Path::new("01_a/section.toml"), b"title = \"A\"\n"), (Path::new("top.txt"), b"x")];
+        let v1: [(&Path, &[u8]); 2] = [
+            (Path::new("01_a/section.toml"), b"title = \"A\"\n"),
+            (Path::new("top.txt"), b"x"),
+        ];
         let key1 = content_key(&v1);
         assert!(key1.starts_with(concat!(env!("CARGO_PKG_VERSION"), "-")));
 
         // Fresh.
         let (dir, held1) = extract(&v1, &root, &key1).unwrap();
         assert_eq!(dir, root.join(&key1));
-        assert_eq!(fs::read_to_string(dir.join("01_a/section.toml")).unwrap(), "title = \"A\"\n");
+        assert_eq!(
+            fs::read_to_string(dir.join("01_a/section.toml")).unwrap(),
+            "title = \"A\"\n"
+        );
         let names = |root: &Path| -> Vec<String> {
-            let mut v: Vec<String> =
-                fs::read_dir(root).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+            let mut v: Vec<String> = fs::read_dir(root)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
             v.sort();
             v
         };
         let lock1 = format!("{key1}.lock");
-        assert_eq!(names(&root), [key1.clone(), lock1.clone()], "no temporary directory left behind");
+        assert_eq!(
+            names(&root),
+            [key1.clone(), lock1.clone()],
+            "no temporary directory left behind"
+        );
 
         // Already there: left alone, even if it differs.
         fs::write(dir.join("top.txt"), "edited").unwrap();
@@ -488,7 +595,13 @@ mod tests {
         let (dir2, held2) = extract(&v2, &root, &key2).unwrap();
         assert_eq!(fs::read_to_string(dir2.join("top.txt")).unwrap(), "y");
         let lock2 = format!("{key2}.lock");
-        let mut all = vec![".tmp-other-1".to_string(), key1.clone(), lock1, key2.clone(), lock2.clone()];
+        let mut all = vec![
+            ".tmp-other-1".to_string(),
+            key1.clone(),
+            lock1,
+            key2.clone(),
+            lock2.clone(),
+        ];
         all.sort();
         assert_eq!(names(&root), all, "the old content is in use");
 
@@ -502,7 +615,13 @@ mod tests {
     #[test]
     fn embedded_content_is_the_problems() {
         let files = embedded();
-        assert!(files.iter().filter(|(p, _)| p.ends_with("problem.toml")).count() >= 100);
+        assert!(
+            files
+                .iter()
+                .filter(|(p, _)| p.ends_with("problem.toml"))
+                .count()
+                >= 100
+        );
         assert!(files.windows(2).all(|w| w[0].0 < w[1].0), "sorted");
         assert_eq!(content_key(&files), content_key(&embedded()), "stable");
     }
@@ -514,7 +633,10 @@ mod tests {
         let held = lock(&data).unwrap();
         let err = lock(&data).err().expect("already held");
         assert!(err.downcast_ref::<crate::ui::UserError>().is_some());
-        assert!(err.to_string().contains("already has") && err.to_string().contains("data"), "{err}");
+        assert!(
+            err.to_string().contains("already has") && err.to_string().contains("data"),
+            "{err}"
+        );
         drop(held);
         // Another test's child process can hold a copy of the descriptor for a
         // moment between its fork and exec.
@@ -531,7 +653,13 @@ mod tests {
     #[test]
     fn reset_deletes_only_what_gauntlet_made() {
         let s = Scratch::new("reset");
-        let ours = ["events.jsonl", "run.json", "rust-project.json", "two_sum.rs", "runs/3/dup.rs"];
+        let ours = [
+            "events.jsonl",
+            "run.json",
+            "rust-project.json",
+            "two_sum.rs",
+            "runs/3/dup.rs",
+        ];
         for f in ours.map(|f| format!("data/{f}")) {
             s.write(&f, "x");
         }
@@ -541,11 +669,16 @@ mod tests {
         let (data, build) = (s.0.join("data"), s.0.join("build"));
         let removed = reset(&data, &build, lock(&data).unwrap()).unwrap();
         assert_eq!(removed.len(), ours.len(), "runs/ counts once: {removed:?}");
-        let mut left: Vec<String> =
-            fs::read_dir(&data).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        let mut left: Vec<String> = fs::read_dir(&data)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
         left.sort();
         assert_eq!(left, [".lock", "notes.md", "sub"]);
-        assert_eq!(fs::read_to_string(data.join("sub/keep.rs")).unwrap(), "mine");
+        assert_eq!(
+            fs::read_to_string(data.join("sub/keep.rs")).unwrap(),
+            "mine"
+        );
         assert!(!build.exists());
 
         // Nothing else there: the directory goes too.

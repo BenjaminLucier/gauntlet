@@ -147,7 +147,11 @@ impl EventLog {
                 match serde_json::from_slice::<Entry>(line) {
                     Ok(entry) => entries.push(entry),
                     Err(e) if torn(line, &bytes[start..]) => {
-                        tracing::warn!("{}:{}: dropping a partly written event: {e}", path.display(), n + 1);
+                        tracing::warn!(
+                            "{}:{}: dropping a partly written event: {e}",
+                            path.display(),
+                            n + 1
+                        );
                         truncate(&path, start)?;
                         break;
                     }
@@ -168,7 +172,8 @@ impl EventLog {
         // A whole last event without its newline: the next append needs one.
         if bytes.last().is_some_and(|&b| b != b'\n') && start > bytes.len() {
             let mut file = OpenOptions::new().append(true).open(&path)?;
-            file.write_all(b"\n").with_context(|| format!("repairing {}", path.display()))?;
+            file.write_all(b"\n")
+                .with_context(|| format!("repairing {}", path.display()))?;
         }
         Ok((EventLog { path }, entries))
     }
@@ -224,31 +229,79 @@ mod tests {
     fn entries_round_trip_as_flat_json() {
         // Solves from before measurements, and with them.
         let e = round_trip(r#"{"at":"2026-11-11T17:11:41Z","kind":"solved","problem":"a"}"#);
-        assert_eq!(e.event, Event::Solved { problem: "a".into(), run: None, secs: None, perf: Perf::default() });
-        let e = round_trip(r#"{"at":"2026-11-11T17:11:41Z","kind":"solved","problem":"a","run":3,"secs":12.5}"#);
         assert_eq!(
             e.event,
-            Event::Solved { problem: "a".into(), run: Some(3), secs: Some(12.5), perf: Perf::default() }
+            Event::Solved {
+                problem: "a".into(),
+                run: None,
+                secs: None,
+                perf: Perf::default()
+            }
         );
-        let measured = Perf { ms: Some(842), bytes: Some(42_991_616) };
+        let e = round_trip(
+            r#"{"at":"2026-11-11T17:11:41Z","kind":"solved","problem":"a","run":3,"secs":12.5}"#,
+        );
+        assert_eq!(
+            e.event,
+            Event::Solved {
+                problem: "a".into(),
+                run: Some(3),
+                secs: Some(12.5),
+                perf: Perf::default()
+            }
+        );
+        let measured = Perf {
+            ms: Some(842),
+            bytes: Some(42_991_616),
+        };
         let e = round_trip(
             r#"{"at":"2026-11-11T17:11:41Z","kind":"solved","problem":"a","test_ms":842,"peak_bytes":42991616}"#,
         );
-        assert_eq!(e.event, Event::Solved { problem: "a".into(), run: None, secs: None, perf: measured });
+        assert_eq!(
+            e.event,
+            Event::Solved {
+                problem: "a".into(),
+                run: None,
+                secs: None,
+                perf: measured
+            }
+        );
         let e = round_trip(
             r#"{"at":"2026-11-11T17:11:41Z","kind":"solved","problem":"a","run":3,"secs":12.5,"test_ms":842}"#,
         );
-        let perf = Perf { bytes: None, ..measured };
-        assert_eq!(e.event, Event::Solved { problem: "a".into(), run: Some(3), secs: Some(12.5), perf });
-        let e = round_trip(r#"{"at":"2026-11-11T17:11:41Z","kind":"rated","problem":"a","rating":4}"#);
-        assert_eq!(e.event, Event::Rated { problem: "a".into(), rating: Rating(4) });
-        round_trip(r#"{"at":"2026-11-11T17:11:41Z","kind":"run_started","run":2,"scope":"stack","problems":["a"]}"#);
+        let perf = Perf {
+            bytes: None,
+            ..measured
+        };
+        assert_eq!(
+            e.event,
+            Event::Solved {
+                problem: "a".into(),
+                run: Some(3),
+                secs: Some(12.5),
+                perf
+            }
+        );
+        let e =
+            round_trip(r#"{"at":"2026-11-11T17:11:41Z","kind":"rated","problem":"a","rating":4}"#);
+        assert_eq!(
+            e.event,
+            Event::Rated {
+                problem: "a".into(),
+                rating: Rating(4)
+            }
+        );
+        round_trip(
+            r#"{"at":"2026-11-11T17:11:41Z","kind":"run_started","run":2,"scope":"stack","problems":["a"]}"#,
+        );
         round_trip(r#"{"at":"2026-11-11T17:11:41Z","kind":"run_finished","run":2}"#);
         round_trip(r#"{"at":"2026-11-11T17:11:41Z","kind":"run_deleted","run":2}"#);
         round_trip(r#"{"at":"2026-11-11T17:11:41Z","kind":"redo","problem":"a"}"#);
         assert!(
-            serde_json::from_str::<Entry>(r#"{"at":"2026-11-11T17:11:41Z","kind":"rated","problem":"a","rating":6}"#)
-                .is_err()
+            serde_json::from_str::<Entry>(
+                r#"{"at":"2026-11-11T17:11:41Z","kind":"rated","problem":"a","rating":6}"#
+            )
+            .is_err()
         );
     }
 
@@ -262,9 +315,18 @@ mod tests {
         let whole: Timestamp = "2026-11-12T09:09:30Z".parse().unwrap();
         assert_eq!(at("2026-11-12T09:09:30Z"), whole);
         assert_eq!(at("2026-11-12T09:09:30+00:00"), whole);
-        assert_eq!(at("2026-11-12T09:09:30.123Z"), whole + jiff::SignedDuration::from_millis(123));
-        assert_eq!(at("2026-11-12T09:09:30.123456Z"), whole + jiff::SignedDuration::from_micros(123_456));
-        assert_eq!(at("2026-11-12T09:09:30.123456789Z"), whole + jiff::SignedDuration::from_nanos(123_456_789));
+        assert_eq!(
+            at("2026-11-12T09:09:30.123Z"),
+            whole + jiff::SignedDuration::from_millis(123)
+        );
+        assert_eq!(
+            at("2026-11-12T09:09:30.123456Z"),
+            whole + jiff::SignedDuration::from_micros(123_456)
+        );
+        assert_eq!(
+            at("2026-11-12T09:09:30.123456789Z"),
+            whole + jiff::SignedDuration::from_nanos(123_456_789)
+        );
     }
 
     #[test]
@@ -282,7 +344,10 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         let (log, entries) = EventLog::open(path.clone()).unwrap();
         assert!(entries.is_empty());
-        let e = Entry { at: Timestamp::now(), event: Event::RunFinished { run: 1 } };
+        let e = Entry {
+            at: Timestamp::now(),
+            event: Event::RunFinished { run: 1 },
+        };
         log.append(&e).unwrap();
         fs::OpenOptions::new()
             .append(true)
@@ -290,10 +355,18 @@ mod tests {
             .unwrap()
             .write_all(b"{\"at\":\"2026-11-11T00:00:00Z\",\"kind\":\"new_round\"}\n")
             .unwrap();
-        let err = EventLog::open(path).err().expect("an unknown event is an error");
-        assert!(err.chain().any(|c| c.is::<crate::ui::UserError>()), "{err:?}");
+        let err = EventLog::open(path)
+            .err()
+            .expect("an unknown event is an error");
+        assert!(
+            err.chain().any(|c| c.is::<crate::ui::UserError>()),
+            "{err:?}"
+        );
         let err = format!("{err:#}");
-        assert!(err.contains("events.jsonl:2: unreadable event (unknown variant `new_round`"), "{err}");
+        assert!(
+            err.contains("events.jsonl:2: unreadable event (unknown variant `new_round`"),
+            "{err}"
+        );
         assert!(!err.contains('\n'), "{err}");
         let _ = fs::remove_dir_all(&dir);
     }
@@ -305,10 +378,17 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let whole = "{\"at\":\"2026-11-11T00:00:00Z\",\"kind\":\"run_finished\",\"run\":1}\n";
-        let e = Entry { at: Timestamp::now(), event: Event::RunFinished { run: 2 } };
+        let e = Entry {
+            at: Timestamp::now(),
+            event: Event::RunFinished { run: 2 },
+        };
 
         // Cut mid-line (and mid-character), then the next append: a line of its own.
-        for torn in ["{\"at\":\"2026-11-11T00:00:01Z\",\"ki", "{\"problem\":\"\u{e9}", "\0\0\0\0\n"] {
+        for torn in [
+            "{\"at\":\"2026-11-11T00:00:01Z\",\"ki",
+            "{\"problem\":\"\u{e9}",
+            "\0\0\0\0\n",
+        ] {
             let torn = &torn.as_bytes()[..torn.len() - usize::from(torn.ends_with('\u{e9}'))];
             fs::write(&path, [whole.as_bytes(), torn].concat()).unwrap();
             let (log, entries) = EventLog::open(path.clone()).unwrap();
@@ -328,7 +408,10 @@ mod tests {
         // Garbage before the last line is corruption, not a torn append.
         fs::write(&path, format!("{whole}{{\"at\":\n{whole}")).unwrap();
         let err = format!("{:#}", EventLog::open(path.clone()).err().expect("corrupt"));
-        assert!(err.contains("events.jsonl:2: unreadable event") && !err.contains("line 1 column"), "{err}");
+        assert!(
+            err.contains("events.jsonl:2: unreadable event") && !err.contains("line 1 column"),
+            "{err}"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }
