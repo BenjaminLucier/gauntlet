@@ -19,7 +19,11 @@ pub struct Colour(&'static str);
 
 impl fmt::Display for Colour {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if no_color() { Ok(()) } else { f.write_str(self.0) }
+        if no_color() {
+            Ok(())
+        } else {
+            f.write_str(self.0)
+        }
     }
 }
 
@@ -51,7 +55,10 @@ pub fn render_outcome(outcome: &Outcome, timeout: Duration) -> String {
         Outcome::NotStarted => format!("Not started: the tests hit a {SENTINEL}.\n"),
         Outcome::Failed(out) => format!("{out}\n{RED}{BOLD}✗ Some tests failed.{RESET}\n"),
         Outcome::CompileError(err) => format!("{err}\n{RED}{BOLD}✗ Doesn't compile.{RESET}\n"),
-        Outcome::Timeout(out) => format!("{out}\n{RED}{BOLD}✗ Timed out after {}s.{RESET}\n", timeout.as_secs()),
+        Outcome::Timeout(out) => format!(
+            "{out}\n{RED}{BOLD}✗ Timed out after {}s.{RESET}\n",
+            timeout.as_secs()
+        ),
     }
 }
 
@@ -73,7 +80,9 @@ pub fn render_index(ws: &Workspace, readme_dir: &Path) -> String {
             out.push_str("| Problem | Difficulty |\n|---|---|\n");
             last = Some(p.section);
         }
-        let readme = relative_path(readme_dir, &p.readme()).to_string_lossy().replace('\\', "/");
+        let readme = relative_path(readme_dir, &p.readme())
+            .to_string_lossy()
+            .replace('\\', "/");
         out.push_str(&format!("| [{}]({readme}) | {} |\n", p.title, p.difficulty,));
     }
     out

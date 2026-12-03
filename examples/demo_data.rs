@@ -37,14 +37,23 @@ const STREAK: u64 = 9;
 const MB: u64 = 1 << 20;
 
 /// Latest ratings that put a problem up for review.
-const HARD: &[(&str, u8)] =
-    &[("trapping_rain_water", 2), ("lru_cache", 2), ("merge_k_sorted_lists", 2), ("reverse_nodes_in_k_group", 1)];
+const HARD: &[(&str, u8)] = &[
+    ("trapping_rain_water", 2),
+    ("lru_cache", 2),
+    ("merge_k_sorted_lists", 2),
+    ("reverse_nodes_in_k_group", 1),
+];
 /// Rated 2, redone a week later, rated 4.
 const REDONE: &str = "implementing_iterators";
 /// Solved with a best runtime several times the reference's.
 const SLOW: &str = "longest_consecutive_sequence";
 /// Sections run against the clock, in order, once each section is solved.
-const RUNS: &[&str] = &["toolkit_values", "two_pointers", "toolkit_values", "sliding_window"];
+const RUNS: &[&str] = &[
+    "toolkit_values",
+    "two_pointers",
+    "toolkit_values",
+    "sliding_window",
+];
 
 struct Problem {
     id: String,
@@ -66,7 +75,10 @@ fn main() -> Result<()> {
 
     let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
     let problems = load(&content)?;
-    let last = problems.iter().position(|p| p.id == LAST_SOLVED).ok_or_else(|| anyhow!("no {LAST_SOLVED}"))?;
+    let last = problems
+        .iter()
+        .position(|p| p.id == LAST_SOLVED)
+        .ok_or_else(|| anyhow!("no {LAST_SOLVED}"))?;
     let solved = &problems[..=last];
 
     let mut rng = Rng(SEED);
@@ -74,10 +86,20 @@ fn main() -> Result<()> {
     let mut reference = BTreeMap::new();
     for p in &problems {
         let (ms, bytes) = reference_perf(&mut rng, &p.difficulty);
-        let key = format!("{} · {rustc} · {:016x}", env!("CARGO_PKG_VERSION"), key_hash(&p.dir)?);
-        reference.insert(p.id.clone(), json!({ "key": key, "test_ms": ms, "peak_bytes": bytes }));
+        let key = format!(
+            "{} · {rustc} · {:016x}",
+            env!("CARGO_PKG_VERSION"),
+            key_hash(&p.dir)?
+        );
+        reference.insert(
+            p.id.clone(),
+            json!({ "key": key, "test_ms": ms, "peak_bytes": bytes }),
+        );
     }
-    fs::write(cache.join("reference.json"), serde_json::to_string_pretty(&reference)?)?;
+    fs::write(
+        cache.join("reference.json"),
+        serde_json::to_string_pretty(&reference)?,
+    )?;
 
     // Which days get practice, and how many problems each.
     let today = ZonedDateTime::now().date();
@@ -99,52 +121,91 @@ fn main() -> Result<()> {
     let mut runs = 0;
     let mut redo_at = None;
     for (&day, &count) in days.iter().zip(&per_day) {
-        let hour = if rng.chance(0.6) { 19 + rng.below(3) } else { 7 };
+        let hour = if rng.chance(0.6) {
+            19 + rng.below(3)
+        } else {
+            7
+        };
         let start = day.at(hour as i8, rng.below(60) as i8, 0, 0);
-        let mut at = start.to_zoned_datetime(TimeZone::system()).unwrap().timestamp();
+        let mut at = start
+            .to_zoned_datetime(TimeZone::system())
+            .unwrap()
+            .timestamp();
 
         if redo_at.is_some_and(|d| d <= day) {
             redo_at = None;
             log.push(at, json!({ "kind": "redo", "problem": REDONE }));
             at += minutes(&mut rng, 6, 20);
-            log.solve(at, REDONE, None, solve_perf(&mut rng, &reference[REDONE], 1.0));
-            log.push(at + SignedDuration::from_secs(9), json!({ "kind": "rated", "problem": REDONE, "rating": 4 }));
+            log.solve(
+                at,
+                REDONE,
+                None,
+                solve_perf(&mut rng, &reference[REDONE], 1.0),
+            );
+            log.push(
+                at + SignedDuration::from_secs(9),
+                json!({ "kind": "rated", "problem": REDONE, "rating": 4 }),
+            );
             at += minutes(&mut rng, 2, 6);
         }
 
         for p in queue.by_ref().take(count) {
             at += minutes(&mut rng, 8, 35);
             let slowness = if p.id == SLOW { 7.0 } else { 1.0 };
-            log.solve(at, &p.id, None, solve_perf(&mut rng, &reference[&p.id], slowness));
+            log.solve(
+                at,
+                &p.id,
+                None,
+                solve_perf(&mut rng, &reference[&p.id], slowness),
+            );
             let rating = if p.id == REDONE {
                 redo_at = Some(day + 7.days());
                 2
             } else {
-                HARD.iter().find(|(id, _)| *id == p.id).map_or_else(|| rating(&mut rng, &p.difficulty), |&(_, r)| r)
+                HARD.iter()
+                    .find(|(id, _)| *id == p.id)
+                    .map_or_else(|| rating(&mut rng, &p.difficulty), |&(_, r)| r)
             };
-            log.push(at + SignedDuration::from_secs(7), json!({ "kind": "rated", "problem": p.id, "rating": rating }));
+            log.push(
+                at + SignedDuration::from_secs(7),
+                json!({ "kind": "rated", "problem": p.id, "rating": rating }),
+            );
             fs::write(data.join(format!("{}.rs", p.id)), working(p)?)?;
             done.push(&p.id);
         }
 
         // Race a section the day after it's solved.
-        let Some(&scope) = RUNS.get(runs) else { continue };
+        let Some(&scope) = RUNS.get(runs) else {
+            continue;
+        };
         let section: Vec<&Problem> = problems.iter().filter(|p| p.section == scope).collect();
         if !section.iter().all(|p| done.contains(&p.id.as_str())) || rng.chance(0.4) {
             continue;
         }
         runs += 1;
         // The second run over a section goes faster.
-        let pace = if RUNS[..runs - 1].contains(&scope) { 0.7 } else { 1.0 };
+        let pace = if RUNS[..runs - 1].contains(&scope) {
+            0.7
+        } else {
+            1.0
+        };
         at += minutes(&mut rng, 20, 60);
         let ids: Vec<&str> = section.iter().map(|p| p.id.as_str()).collect();
-        log.push(at, json!({ "kind": "run_started", "run": runs, "scope": scope, "problems": ids }));
+        log.push(
+            at,
+            json!({ "kind": "run_started", "run": runs, "scope": scope, "problems": ids }),
+        );
         let dir = data.join("runs").join(runs.to_string());
         fs::create_dir_all(&dir)?;
         for p in &section {
             let secs = run_secs(&mut rng, &p.difficulty) * pace;
             at += SignedDuration::from_millis((secs * 1000.0) as i64);
-            log.solve(at, &p.id, Some((runs, secs)), solve_perf(&mut rng, &reference[&p.id], 1.0));
+            log.solve(
+                at,
+                &p.id,
+                Some((runs, secs)),
+                solve_perf(&mut rng, &reference[&p.id], 1.0),
+            );
             fs::write(dir.join(format!("{}.rs", p.id)), working(p)?)?;
         }
         log.push(at, json!({ "kind": "run_finished", "run": runs }));
@@ -154,7 +215,11 @@ fn main() -> Result<()> {
     }
 
     fs::write(data.join("events.jsonl"), log.0.concat())?;
-    println!("{} solves, {runs} runs, in {}", solved.len(), data.display());
+    println!(
+        "{} solves, {runs} runs, in {}",
+        solved.len(),
+        data.display()
+    );
     Ok(())
 }
 
@@ -165,8 +230,17 @@ fn load(content: &Path) -> Result<Vec<Problem>> {
         let section_id = strip_order(&section).to_string();
         for dir in sorted_dirs(&section)? {
             let meta: toml::Table = toml::from_str(&fs::read_to_string(dir.join("problem.toml"))?)?;
-            let difficulty = meta.get("difficulty").and_then(|d| d.as_str()).unwrap_or("medium").to_string();
-            problems.push(Problem { id: strip_order(&dir).to_string(), section: section_id.clone(), dir, difficulty });
+            let difficulty = meta
+                .get("difficulty")
+                .and_then(|d| d.as_str())
+                .unwrap_or("medium")
+                .to_string();
+            problems.push(Problem {
+                id: strip_order(&dir).to_string(),
+                section: section_id.clone(),
+                dir,
+                difficulty,
+            });
         }
     }
     Ok(problems)
@@ -176,15 +250,20 @@ fn load(content: &Path) -> Result<Vec<Problem>> {
 /// gauntlet attaches itself.
 fn working(p: &Problem) -> Result<String> {
     let solution = fs::read_to_string(p.dir.join("solution.rs"))?;
-    let code = solution.trim_end().strip_suffix(TESTS_MOD).ok_or_else(|| anyhow!("{}: no tests module", p.id))?;
+    let code = solution
+        .trim_end()
+        .strip_suffix(TESTS_MOD)
+        .ok_or_else(|| anyhow!("{}: no tests module", p.id))?;
     Ok(format!("{}\n", code.trim_end()))
 }
 
 const TESTS_MOD: &str = "#[cfg(test)]\n#[path = \"tests.rs\"]\nmod tests;";
 
 fn sorted_dirs(dir: &Path) -> Result<Vec<PathBuf>> {
-    let mut dirs: Vec<PathBuf> =
-        fs::read_dir(dir)?.filter_map(|e| Some(e.ok()?.path())).filter(|p| p.is_dir()).collect();
+    let mut dirs: Vec<PathBuf> = fs::read_dir(dir)?
+        .filter_map(|e| Some(e.ok()?.path()))
+        .filter(|p| p.is_dir())
+        .collect();
     dirs.sort();
     Ok(dirs)
 }
@@ -266,11 +345,20 @@ struct Log(Vec<String>);
 impl Log {
     fn push(&mut self, at: Timestamp, event: Value) {
         let mut entry = json!({ "at": at.strftime("%Y-%m-%dT%H:%M:%SZ").to_string() });
-        entry.as_object_mut().unwrap().extend(event.as_object().unwrap().clone());
+        entry
+            .as_object_mut()
+            .unwrap()
+            .extend(event.as_object().unwrap().clone());
         self.0.push(format!("{entry}\n"));
     }
 
-    fn solve(&mut self, at: Timestamp, problem: &str, run: Option<(usize, f64)>, (ms, bytes): (u64, u64)) {
+    fn solve(
+        &mut self,
+        at: Timestamp,
+        problem: &str,
+        run: Option<(usize, f64)>,
+        (ms, bytes): (u64, u64),
+    ) {
         let mut event = json!({ "kind": "solved", "problem": problem });
         if let Some((run, secs)) = run {
             event["run"] = json!(run);

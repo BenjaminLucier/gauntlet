@@ -137,7 +137,11 @@ impl Gauntlet {
     /// Those of `idxs` up for review, in review order (see [`Db::review_order`]).
     pub fn review_order(&self, idxs: &[usize]) -> Vec<usize> {
         let ids: Vec<&str> = idxs.iter().map(|&i| self.problem(i).id.as_str()).collect();
-        self.db.review_order(&ids).into_iter().filter_map(|id| self.idx_of(id)).collect()
+        self.db
+            .review_order(&ids)
+            .into_iter()
+            .filter_map(|id| self.idx_of(id))
+            .collect()
     }
 
     pub fn with_workspace(ws: Workspace) -> Result<Gauntlet> {
@@ -146,7 +150,11 @@ impl Gauntlet {
         for (id, reference) in perf::cached(&ws) {
             db.set_reference(&id, reference);
         }
-        tracing::info!(events = entries.len(), problems = ws.problems.len(), "loaded");
+        tracing::info!(
+            events = entries.len(),
+            problems = ws.problems.len(),
+            "loaded"
+        );
         let mut g = Gauntlet {
             view: (0..ws.problems.len()).collect(),
             review: false,
@@ -159,7 +167,9 @@ impl Gauntlet {
             last_tick: None,
             last_save: Instant::now(),
         };
-        g.touched = (0..g.ws.problems.len()).map(|i| g.compute_touched(i)).collect();
+        g.touched = (0..g.ws.problems.len())
+            .map(|i| g.compute_touched(i))
+            .collect();
         g.run = g.reconcile_run()?;
         // Every problem solved, but gauntlet stopped before closing the run.
         if let Some(run) = g.run.as_ref().filter(|s| s.is_done()).map(|s| s.run) {
@@ -189,7 +199,10 @@ impl Gauntlet {
                 Ok(Some(s))
             }
             (_, Some(r)) => {
-                tracing::warn!(run = r.id, "run.json missing or stale; rebuilding from the log");
+                tracing::warn!(
+                    run = r.id,
+                    "run.json missing or stale; rebuilding from the log"
+                );
                 let s = RunState::rebuild(r);
                 s.save(&path)?;
                 Ok(Some(s))
@@ -203,7 +216,10 @@ impl Gauntlet {
     }
 
     fn record(&mut self, event: Event) -> Result<()> {
-        let entry = Entry { at: Timestamp::now(), event };
+        let entry = Entry {
+            at: Timestamp::now(),
+            event,
+        };
         tracing::debug!(?entry, "record");
         self.log.append(&entry)?;
         self.db.apply(&entry);
@@ -239,11 +255,19 @@ impl Gauntlet {
     /// a `\\?\` path). Paths compare part by part, so `/` and `\` don't matter.
     pub fn problem_of_file(&self, path: &Path) -> Option<usize> {
         let canon = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-        if let Some(i) = self.view.iter().copied().find(|&i| self.working_file(i) == path) {
+        if let Some(i) = self
+            .view
+            .iter()
+            .copied()
+            .find(|&i| self.working_file(i) == path)
+        {
             return Some(i);
         }
         let path = canon(path);
-        self.view.iter().copied().find(|&i| canon(&self.working_file(i)) == path)
+        self.view
+            .iter()
+            .copied()
+            .find(|&i| canon(&self.working_file(i)) == path)
     }
 
     /// Get a problem's working file ready: created from the template if missing.
@@ -294,9 +318,16 @@ impl Gauntlet {
             return self.current();
         }
         if self.review {
-            return self.view.iter().copied().find(|&i| self.db.up_for_review(&self.problem(i).id));
+            return self
+                .view
+                .iter()
+                .copied()
+                .find(|&i| self.db.up_for_review(&self.problem(i).id));
         }
-        self.view.iter().copied().find(|&i| self.status(i) != Status::Solved)
+        self.view
+            .iter()
+            .copied()
+            .find(|&i| self.status(i) != Status::Solved)
     }
 
     // ---- Solving & rating ----------------------------------------------------
@@ -324,7 +355,12 @@ impl Gauntlet {
                 self.record_improvement(id, perf)?;
                 return Ok(None);
             }
-            self.record(Event::Solved { problem: id, run: None, secs: None, perf })?;
+            self.record(Event::Solved {
+                problem: id,
+                run: None,
+                secs: None,
+                perf,
+            })?;
             return Ok(Some(Solved::Completionist));
         }
 
@@ -338,7 +374,12 @@ impl Gauntlet {
         let (problem, secs) = state.solve_current().expect("current is in the queue");
         let finished = state.is_done();
         let prev_best = self.db.problem_best(&problem, Some(run));
-        self.record(Event::Solved { problem: problem.clone(), run: Some(run), secs: Some(secs), perf })?;
+        self.record(Event::Solved {
+            problem: problem.clone(),
+            run: Some(run),
+            secs: Some(secs),
+            perf,
+        })?;
         let splits = self.splits(run, &problem);
         if finished {
             self.record(Event::RunFinished { run })?;
@@ -346,12 +387,20 @@ impl Gauntlet {
         } else {
             self.save_run()?;
         }
-        Ok(Some(Solved::Run { problem, secs, prev_best, splits, finished }))
+        Ok(Some(Solved::Run {
+            problem,
+            secs,
+            prev_best,
+            splits,
+            finished,
+        }))
     }
 
     /// Scopes containing `problem` that run `run` now covers completely.
     fn splits(&self, run: u32, problem: &str) -> Vec<Split> {
-        let Some(p) = self.idx_of(problem).map(|i| self.problem(i)) else { return Vec::new() };
+        let Some(p) = self.idx_of(problem).map(|i| self.problem(i)) else {
+            return Vec::new();
+        };
         self.ws
             .scopes()
             .into_iter()
@@ -405,7 +454,11 @@ impl Gauntlet {
             return Err(user(format!("{scope} has no problems")));
         }
         let run = self.db.next_run_id();
-        self.record(Event::RunStarted { run, scope: scope.to_string(), problems: problems.clone() })?;
+        self.record(Event::RunStarted {
+            run,
+            scope: scope.to_string(),
+            problems: problems.clone(),
+        })?;
         let state = RunState::new(run, scope, &problems);
         state.save(&self.ws.run_state_file())?;
         self.run = Some(state);
@@ -417,10 +470,19 @@ impl Gauntlet {
         let Some(run) = self.run.as_ref().and_then(|s| self.db.run(s.run)) else {
             bail!("no run in progress");
         };
-        let mut view: Vec<usize> = run.problems.iter().filter_map(|id| self.idx_of(id)).collect();
+        let mut view: Vec<usize> = run
+            .problems
+            .iter()
+            .filter_map(|id| self.idx_of(id))
+            .collect();
         view.sort_unstable();
         // Problems deleted from content since the run began can't be solved.
-        let gone: Vec<String> = run.problems.iter().filter(|id| self.idx_of(id).is_none()).cloned().collect();
+        let gone: Vec<String> = run
+            .problems
+            .iter()
+            .filter(|id| self.idx_of(id).is_none())
+            .cloned()
+            .collect();
         self.view = view;
         self.mode = Mode::Run;
         if let Some(s) = self.run.as_mut() {
@@ -452,7 +514,9 @@ impl Gauntlet {
     /// Forget the run in progress, now over: `run.json`, and with
     /// `delete_files` its files too.
     fn close_run(&mut self, delete_files: bool) -> Result<()> {
-        let Some(state) = self.run.take() else { return Ok(()) };
+        let Some(state) = self.run.take() else {
+            return Ok(());
+        };
         self.last_tick = None;
         let path = self.ws.run_state_file();
         if path.exists() {
@@ -471,10 +535,21 @@ impl Gauntlet {
     pub fn cleanable_runs(&self, run: Option<u32>) -> Result<Vec<u32>> {
         let in_progress = self.db.in_progress().map(|r| r.id);
         if let Some(n) = run.filter(|&n| Some(n) == in_progress) {
-            return Err(user(format!("run {n} is in progress; abandon it with `gauntlet run --delete` instead")));
+            return Err(user(format!(
+                "run {n} is in progress; abandon it with `gauntlet run --delete` instead"
+            )));
         }
-        let over = |n: u32| self.db.run(n).is_none_or(|r| r.status() != RunStatus::InProgress);
-        Ok(self.ws.run_dirs().into_iter().filter(|&n| run.is_none_or(|r| r == n) && over(n)).collect())
+        let over = |n: u32| {
+            self.db
+                .run(n)
+                .is_none_or(|r| r.status() != RunStatus::InProgress)
+        };
+        Ok(self
+            .ws
+            .run_dirs()
+            .into_iter()
+            .filter(|&n| run.is_none_or(|r| r == n) && over(n))
+            .collect())
     }
 
     /// `gauntlet run --clean`: delete the files of runs that are over (see
@@ -503,7 +578,9 @@ impl Gauntlet {
             return;
         }
         let now = Instant::now();
-        let Some(state) = self.run.as_mut() else { return };
+        let Some(state) = self.run.as_mut() else {
+            return;
+        };
         if let Some(last) = self.last_tick {
             state.charge(now - last);
         }
@@ -526,7 +603,9 @@ impl Gauntlet {
     /// Pause or resume the run clock, and persist.
     pub fn set_paused(&mut self, paused: bool) -> Result<()> {
         self.tick();
-        let Some(s) = self.run.as_mut() else { return Ok(()) };
+        let Some(s) = self.run.as_mut() else {
+            return Ok(());
+        };
         s.paused = paused;
         self.save_run()
     }
@@ -570,7 +649,11 @@ impl Gauntlet {
 
     /// Current problem ids of a canonical scope, in content order.
     pub fn scope_ids(&self, scope: &str) -> Vec<String> {
-        self.ws.scope_problems(scope).into_iter().map(|i| self.problem(i).id.clone()).collect()
+        self.ws
+            .scope_problems(scope)
+            .into_iter()
+            .map(|i| self.problem(i).id.clone())
+            .collect()
     }
 
     /// (solved, total) over a canonical scope.
@@ -601,7 +684,11 @@ impl Gauntlet {
     /// Scopes with PBs a run's scope includes (`all`, sections), for listing
     /// its splits.
     pub fn scopes_within(&self, scope: &str) -> Vec<String> {
-        self.ws.scopes().into_iter().filter(|s| self.ws.scope_contains(scope, s)).collect()
+        self.ws
+            .scopes()
+            .into_iter()
+            .filter(|s| self.ws.scope_contains(scope, s))
+            .collect()
     }
 
     pub fn streak(&self) -> u32 {
@@ -644,10 +731,17 @@ mod tests {
         g.refresh(0);
         assert_eq!(g.status(0), Status::InProgress);
 
-        let perf = Perf { ms: Some(84), bytes: Some(3 << 20) };
+        let perf = Perf {
+            ms: Some(84),
+            bytes: Some(3 << 20),
+        };
         assert_eq!(g.record_pass(0, perf).unwrap(), Some(Solved::Completionist));
         assert_eq!(g.status(0), Status::Solved);
-        assert_eq!(load(&s).db.best(&g.problem(0).id), perf, "recorded in the log");
+        assert_eq!(
+            load(&s).db.best(&g.problem(0).id),
+            perf,
+            "recorded in the log"
+        );
         assert_eq!(g.next_up(), Some(1));
         // Unrated survives a restart.
         assert_eq!(load(&s).awaiting_rating(), Some(0));
@@ -655,11 +749,21 @@ mod tests {
         fs::write(&file, "// mine, tidied").unwrap();
         assert_eq!(g.record_pass(0, Perf::default()).unwrap(), None);
         // Unless it's faster or leaner: then it's the new best, and no solve.
-        let faster = Perf { ms: Some(40), bytes: Some(5 << 20) };
+        let faster = Perf {
+            ms: Some(40),
+            bytes: Some(5 << 20),
+        };
         assert_eq!(g.record_pass(0, faster).unwrap(), None);
         assert_eq!(g.record_pass(0, perf).unwrap(), None);
-        let best = Perf { ms: Some(40), bytes: Some(3 << 20) };
-        assert_eq!(load(&s).db.best(&g.problem(0).id), best, "the improvement is in the log");
+        let best = Perf {
+            ms: Some(40),
+            bytes: Some(3 << 20),
+        };
+        assert_eq!(
+            load(&s).db.best(&g.problem(0).id),
+            best,
+            "the improvement is in the log"
+        );
         assert_eq!(g.db.history(&g.problem(0).id).len(), 1);
         g.rate(0, Rating::new(4).unwrap()).unwrap();
         assert_eq!(g.awaiting_rating(), None);
@@ -667,13 +771,19 @@ mod tests {
         // Redo: a fresh template, and the next pass is another solve.
         g.redo(0).unwrap();
         assert!(g.ws.is_pristine(g.problem(0), &file));
-        assert_eq!(g.record_pass(0, Perf::default()).unwrap(), Some(Solved::Completionist));
+        assert_eq!(
+            g.record_pass(0, Perf::default()).unwrap(),
+            Some(Solved::Completionist)
+        );
         assert_eq!(g.db.history(&g.problem(0).id).len(), 2);
         assert_eq!(g.awaiting_rating(), Some(0));
         // The redo survives a restart until the next solve.
         g.rate(0, Rating::new(2).unwrap()).unwrap();
         g.redo(0).unwrap();
-        assert_eq!(load(&s).record_pass(0, Perf::default()).unwrap(), Some(Solved::Completionist));
+        assert_eq!(
+            load(&s).record_pass(0, Perf::default()).unwrap(),
+            Some(Solved::Completionist)
+        );
         assert_eq!(load(&s).record_pass(0, Perf::default()).unwrap(), None);
     }
 
@@ -698,7 +808,13 @@ mod tests {
         // Passing a problem that isn't current is nothing.
         assert_eq!(g.record_pass(dup, Perf::default()).unwrap(), None);
         g.run.as_mut().unwrap().charge(Duration::from_secs(20));
-        let Some(Solved::Run { secs, finished, splits, .. }) = g.record_pass(two, Perf::default()).unwrap() else {
+        let Some(Solved::Run {
+            secs,
+            finished,
+            splits,
+            ..
+        }) = g.record_pass(two, Perf::default()).unwrap()
+        else {
             panic!()
         };
         assert!((20.0..21.0).contains(&secs));
@@ -715,15 +831,27 @@ mod tests {
         g.start_or_resume_run(None).unwrap();
         assert!(!g.run.as_ref().unwrap().paused);
         assert_eq!(g.current(), Some(dup));
-        let Some(Solved::Run { secs, finished, splits, .. }) = g.record_pass(dup, Perf::default()).unwrap() else {
+        let Some(Solved::Run {
+            secs,
+            finished,
+            splits,
+            ..
+        }) = g.record_pass(dup, Perf::default()).unwrap()
+        else {
             panic!()
         };
         assert!(secs >= 30.0);
         assert!(finished);
-        assert_eq!(splits.iter().map(|s| s.scope.as_str()).collect::<Vec<_>>(), ["arrays"]);
+        assert_eq!(
+            splits.iter().map(|s| s.scope.as_str()).collect::<Vec<_>>(),
+            ["arrays"]
+        );
         assert!(g.run.is_none());
         assert!(!g.ws.run_state_file().exists());
-        assert!(g.ws.run_file(1, g.problem(dup)).exists(), "a finished run's files are kept");
+        assert!(
+            g.ws.run_file(1, g.problem(dup)).exists(),
+            "a finished run's files are kept"
+        );
         assert!(g.scope_pb("arrays").is_some_and(|pb| pb.run == 1));
         assert!(g.scope_pb(ALL).is_none());
     }
@@ -736,18 +864,27 @@ mod tests {
         assert!(g.ws.run_dir(1).exists());
         assert_eq!(g.delete_run().unwrap(), 1);
         assert!(g.run.is_none() && !g.ws.run_state_file().exists());
-        assert!(!g.ws.run_dir(1).exists(), "an abandoned run's files are deleted");
+        assert!(
+            !g.ws.run_dir(1).exists(),
+            "an abandoned run's files are deleted"
+        );
 
         // A finished run, then a new problem in its scope: no PB until a run
         // solves the whole scope again; the old problem keeps its best.
         g.start_or_resume_run(Some("stack")).unwrap();
         let cur = g.current().unwrap();
-        assert!(matches!(g.record_pass(cur, Perf::default()).unwrap(), Some(Solved::Run { finished: true, .. })));
+        assert!(matches!(
+            g.record_pass(cur, Perf::default()).unwrap(),
+            Some(Solved::Run { finished: true, .. })
+        ));
         assert_eq!(g.scope_pb("stack").map(|pb| pb.run), Some(2));
         s.problem("content/03_stack/02_queue", "Queue");
         let g = load(&s);
         assert_eq!(g.scope_pb("stack"), None);
-        assert_eq!(g.db.problem_best("min_stack", None).map(|pb| pb.run), Some(2));
+        assert_eq!(
+            g.db.problem_best("min_stack", None).map(|pb| pb.run),
+            Some(2)
+        );
     }
 
     #[test]
@@ -758,15 +895,23 @@ mod tests {
         assert!(g.view.is_empty(), "nothing rated yet");
 
         let mut g = load(&s);
-        let [option, dup, two, min] = ["option", "dup", "two_sum", "min_stack"].map(|id| g.idx_of(id).unwrap());
+        let [option, dup, two, min] =
+            ["option", "dup", "two_sum", "min_stack"].map(|id| g.idx_of(id).unwrap());
         for (i, r) in [(option, 2), (dup, 5), (two, 1), (min, 2)] {
             g.open(i).unwrap();
-            assert_eq!(g.record_pass(i, Perf::default()).unwrap(), Some(Solved::Completionist));
+            assert_eq!(
+                g.record_pass(i, Perf::default()).unwrap(),
+                Some(Solved::Completionist)
+            );
             g.rate(i, Rating::new(r).unwrap()).unwrap();
         }
         let mut g = load(&s);
         g.narrow_to_review(None).unwrap();
-        assert_eq!(g.view, [two, option, min], "lowest rating, then least recently solved");
+        assert_eq!(
+            g.view,
+            [two, option, min],
+            "lowest rating, then least recently solved"
+        );
         assert_eq!(g.next_up(), Some(two));
         let mut arrays = load(&s);
         arrays.narrow_to_review(Some("arrays")).unwrap();
@@ -776,7 +921,10 @@ mod tests {
         // Already solved: passing again is nothing until a redo.
         assert_eq!(g.record_pass(two, Perf::default()).unwrap(), None);
         g.redo(two).unwrap();
-        assert_eq!(g.record_pass(two, Perf::default()).unwrap(), Some(Solved::Completionist));
+        assert_eq!(
+            g.record_pass(two, Perf::default()).unwrap(),
+            Some(Solved::Completionist)
+        );
         g.rate(two, Rating::new(4).unwrap()).unwrap();
         // It stays in this session's view, but isn't up next, nor next time.
         assert_eq!(g.view, [two, option, min]);
@@ -799,7 +947,10 @@ mod tests {
         g.start_or_resume_run(Some("arrays")).unwrap();
         assert_eq!(g.ws.run_dirs(), [1, 2, 3]);
 
-        assert!(g.cleanable_runs(Some(3)).is_err(), "never the run in progress");
+        assert!(
+            g.cleanable_runs(Some(3)).is_err(),
+            "never the run in progress"
+        );
         assert_eq!(g.cleanable_runs(Some(2)).unwrap(), [2]);
         assert_eq!(g.cleanable_runs(Some(9)).unwrap(), Vec::<u32>::new());
         let all = g.cleanable_runs(None).unwrap();
@@ -824,21 +975,33 @@ mod tests {
         g.run.as_mut().unwrap().charge(Duration::from_secs(30));
         g.save_run().unwrap();
         let stale = fs::read(&state_file).unwrap();
-        let Some(Solved::Run { secs, .. }) = g.record_pass(dup, Perf::default()).unwrap() else { panic!() };
+        let Some(Solved::Run { secs, .. }) = g.record_pass(dup, Perf::default()).unwrap() else {
+            panic!()
+        };
 
         // Gauntlet died after logging the solve, before saving run.json.
         fs::write(&state_file, &stale).unwrap();
         let mut g = load(&s);
         let state = g.run.as_ref().unwrap();
-        assert_eq!((state.queue.as_slice(), state.current.as_str()), (&["two_sum".to_string()][..], "two_sum"));
+        assert_eq!(
+            (state.queue.as_slice(), state.current.as_str()),
+            (&["two_sum".to_string()][..], "two_sum")
+        );
         assert_eq!(state.elapsed["dup"], secs);
-        assert_eq!(RunState::load(&state_file).unwrap().as_ref(), Some(state), "saved caught up");
+        assert_eq!(
+            RunState::load(&state_file).unwrap().as_ref(),
+            Some(state),
+            "saved caught up"
+        );
         assert_eq!(g.run_progress(), Some((1, 2)));
 
         g.start_or_resume_run(None).unwrap();
         let stale = fs::read(&state_file).unwrap();
         let events = fs::read_to_string(g.ws.events_file()).unwrap();
-        assert!(matches!(g.record_pass(two, Perf::default()).unwrap(), Some(Solved::Run { finished: true, .. })));
+        assert!(matches!(
+            g.record_pass(two, Perf::default()).unwrap(),
+            Some(Solved::Run { finished: true, .. })
+        ));
         // ... after logging the end of the run, before removing run.json.
         fs::write(&state_file, &stale).unwrap();
         let g = load(&s);

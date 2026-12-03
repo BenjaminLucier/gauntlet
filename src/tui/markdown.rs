@@ -12,10 +12,16 @@ use super::theme::{self, Background};
 
 // The official Catppuccin TextMate themes (github.com/catppuccin/bat, MIT).
 static LATTE: LazyLock<CodeTheme> = LazyLock::new(|| {
-    code_theme(include_str!("../../assets/themes/catppuccin-latte.tmTheme"), BuiltinCodeTheme::InspiredGitHub)
+    code_theme(
+        include_str!("../../assets/themes/catppuccin-latte.tmTheme"),
+        BuiltinCodeTheme::InspiredGitHub,
+    )
 });
 static MOCHA: LazyLock<CodeTheme> = LazyLock::new(|| {
-    code_theme(include_str!("../../assets/themes/catppuccin-mocha.tmTheme"), BuiltinCodeTheme::Base16OceanDark)
+    code_theme(
+        include_str!("../../assets/themes/catppuccin-mocha.tmTheme"),
+        BuiltinCodeTheme::Base16OceanDark,
+    )
 });
 
 fn code_theme(source: &str, fallback: BuiltinCodeTheme) -> CodeTheme {
@@ -40,7 +46,9 @@ impl StyleSheet for Sheet {
             5 => f.pink,
             _ => f.teal,
         };
-        Style::new().fg(theme::ink(color)).add_modifier(Modifier::BOLD)
+        Style::new()
+            .fg(theme::ink(color))
+            .add_modifier(Modifier::BOLD)
     }
 
     fn heading_marker(&self, _level: u8) -> &str {
@@ -57,7 +65,9 @@ impl StyleSheet for Sheet {
     }
 
     fn link(&self) -> Style {
-        Style::new().fg(theme::ink(theme::flavor().rosewater)).add_modifier(Modifier::UNDERLINED)
+        Style::new()
+            .fg(theme::ink(theme::flavor().rosewater))
+            .add_modifier(Modifier::UNDERLINED)
     }
 
     fn blockquote(&self) -> Style {
@@ -93,14 +103,22 @@ pub fn render(src: &str) -> Text<'static> {
     let mut lines = Vec::with_capacity(text.lines.len());
     let mut in_code = false;
     for line in text.lines {
-        if line.spans.first().is_some_and(|s| s.content.starts_with(FENCE)) {
+        if line
+            .spans
+            .first()
+            .is_some_and(|s| s.content.starts_with(FENCE))
+        {
             in_code = !in_code;
             continue;
         }
         let gutter = in_code.then(|| Span::styled(GUTTER, Style::new().fg(theme::border())));
         let spans = gutter
             .into_iter()
-            .chain(line.spans.into_iter().map(|s| Span::styled(s.content.into_owned(), s.style)))
+            .chain(
+                line.spans
+                    .into_iter()
+                    .map(|s| Span::styled(s.content.into_owned(), s.style)),
+            )
             .collect();
         lines.push(Line { spans, ..line });
     }
@@ -122,7 +140,12 @@ mod tests {
         let lines: Vec<String> = render(src).lines.iter().map(ToString::to_string).collect();
         assert_eq!(lines[0], "Title");
         assert!(lines.contains(&format!("{GUTTER}let x = 1;")), "{lines:?}");
-        assert!(lines.iter().all(|l| !l.contains("```") && !l.contains(FENCE)), "{lines:?}");
+        assert!(
+            lines
+                .iter()
+                .all(|l| !l.contains("```") && !l.contains(FENCE)),
+            "{lines:?}"
+        );
         assert_eq!(lines.last().unwrap(), "After.");
     }
 
@@ -131,11 +154,24 @@ mod tests {
         use ratatui::style::Color;
         // Keywords are Catppuccin's mauve. Each theme is checked directly,
         // since the flavour for a run is chosen once.
-        for (theme, mauve) in [(&*MOCHA, Color::Rgb(0xcb, 0xa6, 0xf7)), (&*LATTE, Color::Rgb(0x88, 0x39, 0xef))] {
+        for (theme, mauve) in [
+            (&*MOCHA, Color::Rgb(0xcb, 0xa6, 0xf7)),
+            (&*LATTE, Color::Rgb(0x88, 0x39, 0xef)),
+        ] {
             let options = Options::new(Sheet).code_theme(theme.clone());
-            let text = tui_markdown::from_str_with_options("```rust\nfn main() {}\n```\n", &options);
-            let fn_kw = text.lines.iter().flat_map(|l| &l.spans).find(|s| s.content.trim() == "fn");
-            assert_eq!(fn_kw.and_then(|s| s.style.fg), Some(mauve), "{:?}", text.lines);
+            let text =
+                tui_markdown::from_str_with_options("```rust\nfn main() {}\n```\n", &options);
+            let fn_kw = text
+                .lines
+                .iter()
+                .flat_map(|l| &l.spans)
+                .find(|s| s.content.trim() == "fn");
+            assert_eq!(
+                fn_kw.and_then(|s| s.style.fg),
+                Some(mauve),
+                "{:?}",
+                text.lines
+            );
         }
     }
 }

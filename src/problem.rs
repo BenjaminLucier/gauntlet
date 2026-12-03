@@ -117,7 +117,12 @@ impl Roots {
     pub fn locate() -> Result<Roots> {
         let dirs = Dirs::from_env()?;
         let reference = dirs.cache.join(dirs::REFERENCE);
-        Ok(Roots { content: dirs.content_dir()?, build: dirs.build_dir(), data: dirs.data, reference })
+        Ok(Roots {
+            content: dirs.content_dir()?,
+            build: dirs.build_dir(),
+            data: dirs.data,
+            reference,
+        })
     }
 
     /// `<root>/content`, `<root>/data`, `<root>/build` and `<root>/reference.json`.
@@ -200,17 +205,24 @@ impl Problem {
 
     /// The template without its test module: what a fresh working file contains.
     pub fn template_code(&self) -> io::Result<String> {
-        Ok(runner::without_tests_mod(&fs::read_to_string(self.template())?))
+        Ok(runner::without_tests_mod(&fs::read_to_string(
+            self.template(),
+        )?))
     }
 
     /// The reference solution without its test module, for testing like a working file.
     pub fn solution_code(&self) -> io::Result<String> {
-        Ok(runner::without_tests_mod(&fs::read_to_string(self.solution())?))
+        Ok(runner::without_tests_mod(&fs::read_to_string(
+            self.solution(),
+        )?))
     }
 
     /// What line 1 of the template must be.
     pub fn template_header(&self) -> String {
-        format!("// {} — press i in the gauntlet for the statement, t for the tests.", self.title)
+        format!(
+            "// {} — press i in the gauntlet for the statement, t for the tests.",
+            self.title
+        )
     }
 }
 
@@ -236,12 +248,15 @@ fn subdirs(dir: &Path) -> Result<Vec<PathBuf>> {
 }
 
 fn dir_name(dir: &Path) -> String {
-    dir.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+    dir.file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
 }
 
 fn read_toml<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
-    toml::from_str(&fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?)
-        .with_context(|| format!("parsing {}", path.display()))
+    toml::from_str(
+        &fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?,
+    )
+    .with_context(|| format!("parsing {}", path.display()))
 }
 
 /// `to` relative to the directory `from`, e.g. `content/x/README.md` (for
@@ -270,7 +285,11 @@ fn edit_distance(a: &str, b: &str) -> usize {
     for (i, ca) in a.chars().enumerate() {
         let mut cur = vec![i + 1];
         for (j, &cb) in b.iter().enumerate() {
-            cur.push((prev[j] + usize::from(ca != cb)).min(prev[j + 1] + 1).min(cur[j] + 1));
+            cur.push(
+                (prev[j] + usize::from(ca != cb))
+                    .min(prev[j + 1] + 1)
+                    .min(cur[j] + 1),
+            );
         }
         prev = cur;
     }
@@ -297,7 +316,11 @@ impl Workspace {
 
     pub fn discover_roots(roots: Roots) -> Result<Workspace> {
         let content_dir = roots.content.clone();
-        let mut ws = Workspace { roots, sections: Vec::new(), problems: Vec::new() };
+        let mut ws = Workspace {
+            roots,
+            sections: Vec::new(),
+            problems: Vec::new(),
+        };
         if content_dir.is_dir() {
             for dir in subdirs(&content_dir)? {
                 if dir.join("section.toml").is_file() {
@@ -312,10 +335,22 @@ impl Workspace {
     /// Section and problem slugs are scope names, so no two may be equal.
     fn check_unique(&self) -> Result<()> {
         let mut seen: HashMap<&str, &Path> = HashMap::new();
-        let named = self.sections.iter().map(|s| (s.slug.as_str(), s.dir.as_path()));
-        for (slug, dir) in named.chain(self.problems.iter().map(|p| (p.id.as_str(), p.dir.as_path()))) {
+        let named = self
+            .sections
+            .iter()
+            .map(|s| (s.slug.as_str(), s.dir.as_path()));
+        for (slug, dir) in named.chain(
+            self.problems
+                .iter()
+                .map(|p| (p.id.as_str(), p.dir.as_path())),
+        ) {
             if let Some(other) = seen.insert(slug, dir) {
-                let rel = |d: &Path| d.strip_prefix(&self.roots.content).unwrap_or(d).display().to_string();
+                let rel = |d: &Path| {
+                    d.strip_prefix(&self.roots.content)
+                        .unwrap_or(d)
+                        .display()
+                        .to_string()
+                };
                 bail!(
                     "{} and {} in {} are both named {slug:?}; section and problem names must all be different",
                     rel(other),
@@ -356,14 +391,22 @@ impl Workspace {
             title: meta.title,
             difficulty: meta.difficulty,
             complexity: meta.complexity.trim().to_string(),
-            hints: meta.hints.into_iter().map(|h| h.text.trim().to_string()).collect(),
+            hints: meta
+                .hints
+                .into_iter()
+                .map(|h| h.text.trim().to_string())
+                .collect(),
         });
         Ok(())
     }
 
     /// Where tests and lints run.
     pub fn env(&self) -> Env {
-        Env { build_dir: self.roots.build.clone(), timeout: runner::TEST_TIMEOUT, cancel: runner::Cancel::default() }
+        Env {
+            build_dir: self.roots.build.clone(),
+            timeout: runner::TEST_TIMEOUT,
+            cancel: runner::Cancel::default(),
+        }
     }
 
     pub fn section_of(&self, p: &Problem) -> &Section {
@@ -429,14 +472,20 @@ impl Workspace {
         match matches.as_slice() {
             [one] => Ok((*one).to_string()),
             [] => {
-                let mut close: Vec<(usize, &str)> =
-                    self.slugs().map(|s| (edit_distance(&q, s), s)).filter(|&(d, _)| d <= q.len() / 3 + 1).collect();
+                let mut close: Vec<(usize, &str)> = self
+                    .slugs()
+                    .map(|s| (edit_distance(&q, s), s))
+                    .filter(|&(d, _)| d <= q.len() / 3 + 1)
+                    .collect();
                 close.sort();
                 let close: Vec<&str> = close.into_iter().take(3).map(|(_, s)| s).collect();
                 if close.is_empty() {
                     return Err(user(format!("no section or problem matches {query:?}")));
                 }
-                Err(user(format!("no section or problem matches {query:?}; did you mean {}?", close.join(", "))))
+                Err(user(format!(
+                    "no section or problem matches {query:?}; did you mean {}?",
+                    close.join(", ")
+                )))
             }
             many => {
                 const SHOWN: usize = 8;
@@ -464,12 +513,17 @@ impl Workspace {
     pub fn scope_contains(&self, outer: &str, inner: &str) -> bool {
         outer == ALL
             || outer == inner
-            || self.problems.iter().any(|p| p.id == inner && self.section_of(p).slug == outer)
+            || self
+                .problems
+                .iter()
+                .any(|p| p.id == inner && self.section_of(p).slug == outer)
     }
 
     /// Indices of a canonical scope's current problems, in content order.
     pub fn scope_problems(&self, scope: &str) -> Vec<usize> {
-        (0..self.problems.len()).filter(|&i| self.in_scope(&self.problems[i], scope)).collect()
+        (0..self.problems.len())
+            .filter(|&i| self.in_scope(&self.problems[i], scope))
+            .collect()
     }
 
     /// Indices of every problem in a scope the player typed, in content order.
@@ -480,7 +534,9 @@ impl Workspace {
     /// Every scope that can have a PB, in content order: `all`, then each
     /// section.
     pub fn scopes(&self) -> Vec<String> {
-        std::iter::once(ALL.to_string()).chain(self.sections.iter().map(|s| s.slug.clone())).collect()
+        std::iter::once(ALL.to_string())
+            .chain(self.sections.iter().map(|s| s.slug.clone()))
+            .collect()
     }
 
     /// Human name of a canonical scope: `Everything`, a section's title, or a
@@ -489,16 +545,29 @@ impl Workspace {
         if scope == ALL {
             return "Everything".into();
         }
-        let section = self.sections.iter().find(|s| s.slug == scope).map(|s| &s.title);
-        let problem = || self.problems.iter().find(|p| p.id == scope).map(|p| &p.title);
-        section.or_else(problem).map_or_else(|| scope.to_string(), Clone::clone)
+        let section = self
+            .sections
+            .iter()
+            .find(|s| s.slug == scope)
+            .map(|s| &s.title);
+        let problem = || {
+            self.problems
+                .iter()
+                .find(|p| p.id == scope)
+                .map(|p| &p.title)
+        };
+        section
+            .or_else(problem)
+            .map_or_else(|| scope.to_string(), Clone::clone)
     }
 
     /// Whether the file at `path` is exactly a fresh template, but for line
     /// endings: an editor on Windows may save it with CRLF.
     pub fn is_pristine(&self, p: &Problem, path: &Path) -> bool {
         match (fs::read_to_string(path), p.template_code()) {
-            (Ok(current), Ok(fresh)) => current.replace("\r\n", "\n") == fresh.replace("\r\n", "\n"),
+            (Ok(current), Ok(fresh)) => {
+                current.replace("\r\n", "\n") == fresh.replace("\r\n", "\n")
+            }
             _ => false,
         }
     }
@@ -520,7 +589,11 @@ impl Workspace {
 
     /// Create `path` from the template if it doesn't exist yet.
     pub fn ensure_fresh(&self, p: &Problem, path: &Path) -> io::Result<()> {
-        if path.exists() { Ok(()) } else { self.write_fresh(p, path) }
+        if path.exists() {
+            Ok(())
+        } else {
+            self.write_fresh(p, path)
+        }
     }
 
     /// Runs with files on disk: `<data>/runs/<run>`, by run id.
@@ -547,8 +620,12 @@ impl Workspace {
         let runs = self.run_dirs();
         let mut files = Vec::new();
         for p in &self.problems {
-            let all = std::iter::once(self.attempt(p)).chain(runs.iter().map(|&r| self.run_file(r, p)));
-            files.extend(all.filter(|f| f.is_file()).filter_map(|f| Some(f.strip_prefix(&data).ok()?.to_path_buf())));
+            let all =
+                std::iter::once(self.attempt(p)).chain(runs.iter().map(|&r| self.run_file(r, p)));
+            files.extend(
+                all.filter(|f| f.is_file())
+                    .filter_map(|f| Some(f.strip_prefix(&data).ok()?.to_path_buf())),
+            );
         }
         files
     }
@@ -595,7 +672,8 @@ pub mod tests {
 
     impl Scratch {
         pub fn new(name: &str) -> Scratch {
-            let dir = std::env::temp_dir().join(format!("gauntlet-ws-{name}-{}", std::process::id()));
+            let dir =
+                std::env::temp_dir().join(format!("gauntlet-ws-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).unwrap();
             Scratch(dir)
@@ -607,7 +685,10 @@ pub mod tests {
             fs::write(path, text).unwrap();
         }
         pub fn problem(&self, rel: &str, title: &str) {
-            self.write(&format!("{rel}/problem.toml"), &format!("title = {title:?}\ndifficulty = \"easy\"\n"));
+            self.write(
+                &format!("{rel}/problem.toml"),
+                &format!("title = {title:?}\ndifficulty = \"easy\"\n"),
+            );
             self.write(
                 &format!("{rel}/template.rs"),
                 &format!("// {title}\npub fn f() {{}}\n\n#[cfg(test)]\n#[path = \"tests.rs\"]\nmod tests;\n"),
@@ -630,7 +711,10 @@ pub mod tests {
         s.problem("content/02_arrays/01_dup", "Dup");
         s.write("content/03_stack/section.toml", "title = \"Stack\"\n");
         s.problem("content/03_stack/01_min_stack", "Min Stack");
-        s.write("content/01_drills/section.toml", "title = \"Drills\"\ndrill = true\n");
+        s.write(
+            "content/01_drills/section.toml",
+            "title = \"Drills\"\ndrill = true\n",
+        );
         s.problem("content/01_drills/01_option", "Option");
         s
     }
@@ -645,9 +729,15 @@ pub mod tests {
 
     #[test]
     fn relative_paths() {
-        let rel = relative_path(Path::new("/w/docs/a"), Path::new("/w/content/03_a/x/README.md"));
+        let rel = relative_path(
+            Path::new("/w/docs/a"),
+            Path::new("/w/content/03_a/x/README.md"),
+        );
         assert_eq!(rel, Path::new("../../content/03_a/x/README.md"));
-        assert_eq!(relative_path(Path::new("/w"), Path::new("/w/content/x")), Path::new("content/x"));
+        assert_eq!(
+            relative_path(Path::new("/w"), Path::new("/w/content/x")),
+            Path::new("content/x")
+        );
     }
 
     #[test]
@@ -663,8 +753,15 @@ pub mod tests {
         let ws = Workspace::discover_in(s.0.clone()).unwrap();
         let ids: Vec<&str> = ws.problems.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, ["option", "dup", "two_sum", "min_stack"]);
-        let sections: Vec<(&str, bool)> = ws.sections.iter().map(|s| (s.slug.as_str(), s.drill)).collect();
-        assert_eq!(sections, [("drills", true), ("arrays", false), ("stack", false)]);
+        let sections: Vec<(&str, bool)> = ws
+            .sections
+            .iter()
+            .map(|s| (s.slug.as_str(), s.drill))
+            .collect();
+        assert_eq!(
+            sections,
+            [("drills", true), ("arrays", false), ("stack", false)]
+        );
         assert_eq!(ws.section_of(&ws.problems[3]).title, "Stack");
         assert_eq!(ws.location(2), "Arrays · 2/2");
         assert_eq!(ws.location(0), "Drills · 1/1");
@@ -683,7 +780,10 @@ pub mod tests {
         assert_eq!(ws.problems.len(), 4);
         // Not a section: no section.toml.
         s.write("content/notes/README.md", "scratch\n");
-        assert_eq!(Workspace::discover_in(s.0.clone()).unwrap().problems.len(), 4);
+        assert_eq!(
+            Workspace::discover_in(s.0.clone()).unwrap().problems.len(),
+            4
+        );
 
         s.write("content/01_drills/03_bad/problem.toml", "title = ");
         let err = format!("{:?}", Workspace::discover_in(s.0.clone()).err().unwrap());
@@ -701,15 +801,24 @@ pub mod tests {
             } else {
                 s.problem(rel, "Again");
             }
-            format!("{:?}", Workspace::discover_in(s.0.clone()).err().expect("a clash"))
+            format!(
+                "{:?}",
+                Workspace::discover_in(s.0.clone()).err().expect("a clash")
+            )
         };
         let sep = std::path::MAIN_SEPARATOR;
         // Problem and problem, in different sections.
         let err = clash("content/03_stack/02_dup", false);
-        assert!(err.contains(&format!("02_arrays{sep}01_dup and 03_stack{sep}02_dup")), "{err}");
+        assert!(
+            err.contains(&format!("02_arrays{sep}01_dup and 03_stack{sep}02_dup")),
+            "{err}"
+        );
         // Section and problem.
         let err = clash("content/02_arrays/03_stack", false);
-        assert!(err.contains(&format!("03_stack and 02_arrays{sep}03_stack")), "{err}");
+        assert!(
+            err.contains(&format!("03_stack and 02_arrays{sep}03_stack")),
+            "{err}"
+        );
         // Section and section.
         let err = clash("content/04_arrays", true);
         assert!(err.contains("02_arrays and 04_arrays"), "{err}");
@@ -723,14 +832,24 @@ pub mod tests {
         let attempt = ws.attempt(p);
         ws.ensure_fresh(p, &attempt).unwrap();
         assert!(attempt.ends_with("data/two_sum.rs"));
-        assert_eq!(fs::read_to_string(&attempt).unwrap(), "// Two Sum\npub fn f() {}\n");
+        assert_eq!(
+            fs::read_to_string(&attempt).unwrap(),
+            "// Two Sum\npub fn f() {}\n"
+        );
         assert!(ws.is_pristine(p, &attempt));
         fs::write(&attempt, "// Two Sum\r\npub fn f() {}\r\n").unwrap();
-        assert!(ws.is_pristine(p, &attempt), "saved with CRLF, still untouched");
+        assert!(
+            ws.is_pristine(p, &attempt),
+            "saved with CRLF, still untouched"
+        );
         fs::write(&attempt, "// mine").unwrap();
         assert!(!ws.is_pristine(p, &attempt));
         ws.ensure_fresh(p, &attempt).unwrap();
-        assert_eq!(fs::read_to_string(&attempt).unwrap(), "// mine", "ensure keeps work");
+        assert_eq!(
+            fs::read_to_string(&attempt).unwrap(),
+            "// mine",
+            "ensure keeps work"
+        );
         ws.write_fresh(p, &attempt).unwrap();
         assert!(ws.is_pristine(p, &attempt));
 
@@ -750,12 +869,20 @@ pub mod tests {
         ws.ensure_rust_project();
         assert!(!path.exists(), "no working files yet");
         let crates = || -> Vec<String> {
-            let json: serde_json::Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
-            json["crates"].as_array().unwrap().iter().map(|c| c["root_module"].as_str().unwrap().to_string()).collect()
+            let json: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+            json["crates"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|c| c["root_module"].as_str().unwrap().to_string())
+                .collect()
         };
-        ws.ensure_fresh(&ws.problems[2], &ws.attempt(&ws.problems[2])).unwrap();
+        ws.ensure_fresh(&ws.problems[2], &ws.attempt(&ws.problems[2]))
+            .unwrap();
         assert_eq!(crates(), ["two_sum.rs"]);
-        ws.ensure_fresh(&ws.problems[0], &ws.run_file(3, &ws.problems[0])).unwrap();
+        ws.ensure_fresh(&ws.problems[0], &ws.run_file(3, &ws.problems[0]))
+            .unwrap();
         assert_eq!(crates(), ["runs/3/option.rs", "two_sum.rs"]);
         // Lost: written again at startup.
         fs::remove_file(&path).unwrap();
@@ -776,7 +903,11 @@ pub mod tests {
         assert_eq!(ok(""), ALL);
         assert_eq!(ok("ALL"), ALL);
         // Exact names, even when another name contains them.
-        assert_eq!(ok("stack"), "stack", "a section, though min_stack contains it");
+        assert_eq!(
+            ok("stack"),
+            "stack",
+            "a section, though min_stack contains it"
+        );
         assert_eq!(ok("Arrays"), "arrays");
         assert_eq!(ok("dup"), "dup");
         assert_eq!(ok("Min Stack"), "min_stack");
@@ -786,12 +917,23 @@ pub mod tests {
         assert_eq!(ok("opt"), "option");
         // Several: an error listing them, never the first.
         let e = err("s");
-        assert!(e.contains("matches 5 sections and problems: drills, arrays, stack, two_sum, min_stack;"), "{e}");
+        assert!(
+            e.contains(
+                "matches 5 sections and problems: drills, arrays, stack, two_sum, min_stack;"
+            ),
+            "{e}"
+        );
         assert!(!e.contains("more;"), "{e}");
         // None: an error with near misses.
         let e = err("stak");
-        assert!(e.starts_with("no section or problem matches \"stak\"; did you mean stack"), "{e}");
-        assert_eq!(err("zzzzzzzz"), "no section or problem matches \"zzzzzzzz\"");
+        assert!(
+            e.starts_with("no section or problem matches \"stak\"; did you mean stack"),
+            "{e}"
+        );
+        assert_eq!(
+            err("zzzzzzzz"),
+            "no section or problem matches \"zzzzzzzz\""
+        );
     }
 
     #[test]
@@ -802,7 +944,10 @@ pub mod tests {
         }
         let ws = Workspace::discover_in(s.0.clone()).unwrap();
         let e = ws.resolve_scope("queue").unwrap_err().to_string();
-        assert!(e.contains("matches 10 sections and problems:") && e.contains("queue_7 and 2 more"), "{e}");
+        assert!(
+            e.contains("matches 10 sections and problems:") && e.contains("queue_7 and 2 more"),
+            "{e}"
+        );
     }
 
     #[test]

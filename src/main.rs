@@ -32,9 +32,16 @@ use crate::ui::*;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Where the data directory is, in the platform's terms.
-const DATA_HOME: &str = if cfg!(windows) { r"%APPDATA%\gauntlet" } else { "$XDG_DATA_HOME/gauntlet" };
-const LOG_HOME: &str =
-    if cfg!(windows) { r"%LOCALAPPDATA%\gauntlet\gauntlet.log" } else { "$XDG_STATE_HOME/gauntlet/gauntlet.log" };
+const DATA_HOME: &str = if cfg!(windows) {
+    r"%APPDATA%\gauntlet"
+} else {
+    "$XDG_DATA_HOME/gauntlet"
+};
+const LOG_HOME: &str = if cfg!(windows) {
+    r"%LOCALAPPDATA%\gauntlet\gauntlet.log"
+} else {
+    "$XDG_STATE_HOME/gauntlet/gauntlet.log"
+};
 
 /// The help text. `dirs` fills in where things are, if it could be worked out.
 fn usage(dirs: Option<&Dirs>) -> String {
@@ -43,7 +50,14 @@ fn usage(dirs: Option<&Dirs>) -> String {
     fn builtin(d: &Dirs) -> String {
         format!("built in, extracted to {}", show(&d.cache.join("content")))
     }
-    let content = at(|d| d.content_override.as_ref().map_or_else(|| builtin(d), |c| show(c)), "built in");
+    let content = at(
+        |d| {
+            d.content_override
+                .as_ref()
+                .map_or_else(|| builtin(d), |c| show(c))
+        },
+        "built in",
+    );
     let log = at(|d| show(&d.log_file()), LOG_HOME);
     format!(
         "gauntlet {VERSION} — 128 practice problems that take you from knowing Rust to being fluent in
@@ -91,7 +105,16 @@ const INDEX_START: &str = "<!-- problems:start -->";
 const INDEX_END: &str = "<!-- problems:end -->";
 
 /// Every flag any command takes.
-const FLAGS: [&str; 8] = ["--yes", "-y", "--delete", "--clean", "--help", "-h", "--version", "-V"];
+const FLAGS: [&str; 8] = [
+    "--yes",
+    "-y",
+    "--delete",
+    "--clean",
+    "--help",
+    "-h",
+    "--version",
+    "-V",
+];
 
 fn main() -> Result<ExitCode> {
     // The plain-text output is coloured with escape codes, which the
@@ -100,7 +123,11 @@ fn main() -> Result<ExitCode> {
     let _ = ratatui::crossterm::ansi_support::supports_ansi();
     let args: Vec<String> = std::env::args().skip(1).collect();
     match run(&args) {
-        Ok(ok) => Ok(if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }),
+        Ok(ok) => Ok(if ok {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        }),
         // Not a bug: one plain line.
         Err(e) if e.chain().any(|c| c.is::<UserError>()) => {
             eprintln!("gauntlet: {e:#}");
@@ -112,8 +139,13 @@ fn main() -> Result<ExitCode> {
 
 fn run(args: &[String]) -> Result<bool> {
     let flag = |f: &str| args.iter().any(|a| a == f);
-    if let Some(bad) = args.iter().find(|a| a.starts_with('-') && !FLAGS.contains(&a.as_str())) {
-        return Err(user(format!("unknown option {bad:?} (see gauntlet --help)")));
+    if let Some(bad) = args
+        .iter()
+        .find(|a| a.starts_with('-') && !FLAGS.contains(&a.as_str()))
+    {
+        return Err(user(format!(
+            "unknown option {bad:?} (see gauntlet --help)"
+        )));
     }
     if flag("--version") || flag("-V") {
         println!("gauntlet {VERSION}");
@@ -127,7 +159,10 @@ fn run(args: &[String]) -> Result<bool> {
 
     let dirs = Dirs::from_env()?;
     init_logging(&dirs);
-    let arg = args.get(1).map(String::as_str).filter(|a| !a.starts_with('-'));
+    let arg = args
+        .get(1)
+        .map(String::as_str)
+        .filter(|a| !a.starts_with('-'));
     let yes = flag("--yes") || flag("-y");
     // One gauntlet at a time on a data directory, for anything that may write to it.
     let mut lock = match command {
@@ -138,7 +173,9 @@ fn run(args: &[String]) -> Result<bool> {
     let ok = match command {
         None => tui_session(Gauntlet::completionist(None)?, tui::Tab::Arena)?,
         Some("run") => run_command(&args[1..], yes)?,
-        Some("review") => review(Gauntlet::review(arg)?, arg, |g| tui_session(g, tui::Tab::Arena))?,
+        Some("review") => review(Gauntlet::review(arg)?, arg, |g| {
+            tui_session(g, tui::Tab::Arena)
+        })?,
         Some("stats") => tui_session(Gauntlet::completionist(arg)?, tui::Tab::Stats)?,
         Some("reset") => reset(&dirs, yes, lock.take().expect("taken above"))?,
         Some("check") => {
@@ -150,7 +187,10 @@ fn run(args: &[String]) -> Result<bool> {
                 Some(q) => ws.select_many(q)?,
             };
             if idxs.is_empty() {
-                return Err(user(format!("no problems to check in {}", show(&ws.roots.content))));
+                return Err(user(format!(
+                    "no problems to check in {}",
+                    show(&ws.roots.content)
+                )));
             }
             check(&ws, &idxs)?
         }
@@ -195,7 +235,11 @@ fn tui_session(mut g: Gauntlet, tab: tui::Tab) -> Result<bool> {
 
 /// `gauntlet review [scope]`: `open` the review session, unless there's
 /// nothing to review: then say so, and what review is, and succeed.
-fn review(g: Gauntlet, scope: Option<&str>, open: impl FnOnce(Gauntlet) -> Result<bool>) -> Result<bool> {
+fn review(
+    g: Gauntlet,
+    scope: Option<&str>,
+    open: impl FnOnce(Gauntlet) -> Result<bool>,
+) -> Result<bool> {
     if !g.view.is_empty() {
         return open(g);
     }
@@ -214,7 +258,11 @@ fn review(g: Gauntlet, scope: Option<&str>, open: impl FnOnce(Gauntlet) -> Resul
 /// `gauntlet run [scope] | --delete | --clean [n]`
 fn run_command(args: &[String], yes: bool) -> Result<bool> {
     let mut g = Gauntlet::load()?;
-    let rest: Vec<&str> = args.iter().map(String::as_str).filter(|a| !matches!(*a, "--yes" | "-y")).collect();
+    let rest: Vec<&str> = args
+        .iter()
+        .map(String::as_str)
+        .filter(|a| !matches!(*a, "--yes" | "-y"))
+        .collect();
     match rest.as_slice() {
         ["--delete"] => {
             let Some(state) = &g.run else {
@@ -245,7 +293,9 @@ fn run_command(args: &[String], yes: bool) -> Result<bool> {
         }
         ["--clean"] => clean_runs(&g, None, yes),
         ["--clean", n] => {
-            let n = n.parse().map_err(|_| user("--clean takes a run number, e.g. `gauntlet run --clean 3`"))?;
+            let n = n
+                .parse()
+                .map_err(|_| user("--clean takes a run number, e.g. `gauntlet run --clean 3`"))?;
             clean_runs(&g, Some(n), yes)
         }
         [] => {
@@ -259,7 +309,9 @@ fn run_command(args: &[String], yes: bool) -> Result<bool> {
             g.start_or_resume_run(Some(scope))?;
             tui_session(g, tui::Tab::Arena)
         }
-        _ => Err(user("usage: gauntlet run [scope] | --delete | --clean [n] (see gauntlet --help)")),
+        _ => Err(user(
+            "usage: gauntlet run [scope] | --delete | --clean [n] (see gauntlet --help)",
+        )),
     }
 }
 
@@ -301,7 +353,11 @@ fn init_logging(dirs: &Dirs) {
     if fs::create_dir_all(&dirs.state).is_err() {
         return;
     }
-    let Ok(file) = fs::OpenOptions::new().create(true).append(true).open(dirs.log_file()) else {
+    let Ok(file) = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dirs.log_file())
+    else {
         return;
     };
     let level = match std::env::var("GAUNTLET_LOG").as_deref() {
@@ -309,7 +365,11 @@ fn init_logging(dirs: &Dirs) {
         Ok("debug") => tracing::Level::DEBUG,
         _ => tracing::Level::INFO,
     };
-    tracing_subscriber::fmt().with_writer(Mutex::new(file)).with_ansi(false).with_max_level(level).init();
+    tracing_subscriber::fmt()
+        .with_writer(Mutex::new(file))
+        .with_ansi(false)
+        .with_max_level(level)
+        .init();
 }
 
 fn confirm(prompt: &str, expected: &str) -> io::Result<bool> {
@@ -337,7 +397,8 @@ fn reset(dirs: &Dirs, yes: bool, lock: dirs::Lock) -> Result<bool> {
         println!("Nothing changed.");
         return Ok(false);
     }
-    let removed = dirs::reset(&dirs.data, &dirs.build_dir(), lock).with_context(|| format!("resetting {data}"))?;
+    let removed = dirs::reset(&dirs.data, &dirs.build_dir(), lock)
+        .with_context(|| format!("resetting {data}"))?;
     if removed.is_empty() {
         println!("Nothing to reset in {data}.");
     } else {
@@ -363,15 +424,30 @@ fn check(ws: &Workspace, idxs: &[usize]) -> Result<bool> {
         let (solution, template) = (p.solution(), p.template());
         let solution_code = p.solution_code().unwrap_or_default();
         let template_code = p.template_code().unwrap_or_default();
-        let solution_code = Code { file: &solution, source: &solution_code, tests: &tests };
-        let template_code = Code { file: &template, source: &template_code, tests: &tests };
+        let solution_code = Code {
+            file: &solution,
+            source: &solution_code,
+            tests: &tests,
+        };
+        let template_code = Code {
+            file: &template,
+            source: &template_code,
+            tests: &tests,
+        };
         if problems_here.is_empty() {
             match env.run_tests(&format!("{}-solution", p.id), &solution_code, true) {
                 Ok(sol) => match &sol.outcome {
-                    Outcome::Passed(_) if sol.runtime > env.timeout / 5 => problems_here
-                        .push(format!("{SOLUTION} tests are slow ({})", fmt::runtime(sol.runtime.as_millis() as u64))),
+                    Outcome::Passed(_) if sol.runtime > env.timeout / 5 => {
+                        problems_here.push(format!(
+                            "{SOLUTION} tests are slow ({})",
+                            fmt::runtime(sol.runtime.as_millis() as u64)
+                        ))
+                    }
                     Outcome::Passed(_) => {}
-                    other => problems_here.push(format!("{SOLUTION}:\n{}", render_outcome(other, env.timeout))),
+                    other => problems_here.push(format!(
+                        "{SOLUTION}:\n{}",
+                        render_outcome(other, env.timeout)
+                    )),
                 },
                 Err(e) => problems_here.push(format!("{SOLUTION}: couldn't run the tests: {e}")),
             }
@@ -387,22 +463,31 @@ fn check(ws: &Workspace, idxs: &[usize]) -> Result<bool> {
             for (label, code) in [(SOLUTION, &solution_code), (TEMPLATE, &template_code)] {
                 match env.lint(&format!("{}-{label}-lint", p.id), code, true, true) {
                     Ok(lint) if lint.clean => {}
-                    Ok(lint) => problems_here.push(format!("{label} has clippy warnings:\n{}", lint.output)),
+                    Ok(lint) => {
+                        problems_here.push(format!("{label} has clippy warnings:\n{}", lint.output))
+                    }
                     Err(e) => problems_here.push(format!("{label}: couldn't run clippy: {e}")),
                 }
             }
         }
         for file in REQUIRED_FILES {
-            let text = fs::read_to_string(p.dir.join(file)).unwrap_or_default().to_lowercase();
+            let text = fs::read_to_string(p.dir.join(file))
+                .unwrap_or_default()
+                .to_lowercase();
             if text.contains("leetcode") || text.contains("neetcode") {
                 problems_here.push(format!("{file} mentions LeetCode/NeetCode"));
             }
         }
         if !ws.section_of(p).drill && p.complexity.is_empty() {
-            problems_here.push("problem.toml needs a complexity (its section isn't a drill)".into());
+            problems_here
+                .push("problem.toml needs a complexity (its section isn't a drill)".into());
         }
         let header = p.template_header();
-        let first = fs::read_to_string(p.template()).unwrap_or_default().lines().next().map(str::to_string);
+        let first = fs::read_to_string(p.template())
+            .unwrap_or_default()
+            .lines()
+            .next()
+            .map(str::to_string);
         if p.template().is_file() && first.as_deref() != Some(header.as_str()) {
             problems_here.push(format!("{TEMPLATE} line 1 should be exactly:\n{header}"));
         }
@@ -423,7 +508,10 @@ fn check(ws: &Workspace, idxs: &[usize]) -> Result<bool> {
     if failures.is_empty() {
         println!("\n{GREEN}All checks passed.{RESET}");
     } else {
-        println!("\n{RED}{} problem(s) need attention.{RESET}", failures.len());
+        println!(
+            "\n{RED}{} problem(s) need attention.{RESET}",
+            failures.len()
+        );
     }
     Ok(failures.is_empty())
 }
@@ -442,11 +530,22 @@ fn write_readme_index(dirs: &Dirs) -> Result<bool> {
     let path = here.join("README.md");
     let text = fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
     let (Some(a), Some(b)) = (text.find(INDEX_START), text.find(INDEX_END)) else {
-        return Err(user(format!("{} needs {INDEX_START} and {INDEX_END} markers", path.display())));
+        return Err(user(format!(
+            "{} needs {INDEX_START} and {INDEX_END} markers",
+            path.display()
+        )));
     };
-    let updated = format!("{}{INDEX_START}\n\n{}\n{}", &text[..a], render_index(&ws, &here), &text[b..]);
+    let updated = format!(
+        "{}{INDEX_START}\n\n{}\n{}",
+        &text[..a],
+        render_index(&ws, &here),
+        &text[b..]
+    );
     fs::write(&path, updated)?;
-    println!("Updated the problem index in README.md ({} problems).", ws.problems.len());
+    println!(
+        "Updated the problem index in README.md ({} problems).",
+        ws.problems.len()
+    );
     Ok(true)
 }
 
@@ -460,7 +559,8 @@ mod tests {
     fn review_with_nothing_to_review_does_not_open_the_tui() {
         let s = sample("main-review");
         let load = |scope: Option<&str>| {
-            let mut g = Gauntlet::with_workspace(Workspace::discover_in(s.0.clone()).unwrap()).unwrap();
+            let mut g =
+                Gauntlet::with_workspace(Workspace::discover_in(s.0.clone()).unwrap()).unwrap();
             g.narrow_to_review(scope).unwrap();
             g
         };
@@ -472,7 +572,12 @@ mod tests {
         g.open(dup).unwrap();
         g.record_pass(dup, Perf::default()).unwrap();
         g.rate(dup, Rating::new(1).unwrap()).unwrap();
-        assert!(review(load(Some("stack")), Some("stack"), |_| panic!("opened the TUI")).unwrap());
+        assert!(
+            review(load(Some("stack")), Some("stack"), |_| panic!(
+                "opened the TUI"
+            ))
+            .unwrap()
+        );
         let opened = review(load(None), None, |g| {
             assert_eq!(g.view, [dup]);
             Ok(false)
