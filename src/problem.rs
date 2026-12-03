@@ -36,7 +36,7 @@ use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
-use color_eyre::eyre::{Result, WrapErr, bail};
+use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 
 use crate::db::ALL;
@@ -225,7 +225,7 @@ pub fn strip_order(name: &str) -> &str {
 /// Subdirectories of `dir`, sorted by name.
 fn subdirs(dir: &Path) -> Result<Vec<PathBuf>> {
     let mut dirs = Vec::new();
-    for entry in fs::read_dir(dir).wrap_err_with(|| format!("reading {}", dir.display()))? {
+    for entry in fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
         let path = entry?.path();
         if path.is_dir() {
             dirs.push(path);
@@ -240,8 +240,8 @@ fn dir_name(dir: &Path) -> String {
 }
 
 fn read_toml<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
-    toml::from_str(&fs::read_to_string(path).wrap_err_with(|| format!("reading {}", path.display()))?)
-        .wrap_err_with(|| format!("parsing {}", path.display()))
+    toml::from_str(&fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?)
+        .with_context(|| format!("parsing {}", path.display()))
 }
 
 /// `to` relative to the directory `from`, e.g. `content/x/README.md` (for

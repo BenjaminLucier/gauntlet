@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Changed
+
+- Errors are handled with anyhow instead of color-eyre. An unexpected error
+  still prints its cause chain, now in plain text; a panic in the TUI still
+  restores the terminal first.
+
 ## [0.1.3](https://github.com/BenjaminLucier/gauntlet/compare/v0.1.2...v0.1.3) - 2026-11-27
 
 ### Fixed

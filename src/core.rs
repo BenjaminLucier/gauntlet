@@ -11,7 +11,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use color_eyre::eyre::{Result, bail};
+use anyhow::{Result, bail};
 use jiff::{Timestamp, ZonedDateTime};
 
 use crate::db::{ALL, Db, Pb, RunStatus, SumOfBest};

@@ -9,7 +9,7 @@ use std::io;
 use std::process::Command;
 use std::sync::OnceLock;
 
-use color_eyre::eyre::Result;
+use anyhow::Result;
 
 use crate::ui::user;
 

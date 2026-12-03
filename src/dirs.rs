@@ -35,7 +35,7 @@ use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
-use color_eyre::eyre::{Result, WrapErr};
+use anyhow::{Context, Result};
 use include_dir::{Dir, include_dir};
 
 use crate::ui::user;
@@ -65,7 +65,7 @@ impl Base {
     /// `%LOCALAPPDATA%` for the cache (and log), unless XDG variables are set.
     pub fn detect() -> Result<Base> {
         use etcetera::BaseStrategy;
-        let s = etcetera::choose_base_strategy().wrap_err("finding the home directory")?;
+        let s = etcetera::choose_base_strategy().context("finding the home directory")?;
         let base = Base { data: s.data_dir(), cache: s.cache_dir(), state: s.state_dir() };
         // etcetera's XDG strategy reads them already.
         Ok(if cfg!(windows) { base.with_xdg(|key| std::env::var_os(key)) } else { base })
@@ -132,7 +132,7 @@ impl Dirs {
         let root = self.cache.join("content");
         let files = embedded();
         let (dir, in_use) = extract(&files, &root, &content_key(&files))
-            .wrap_err_with(|| format!("extracting the problems into {}", show(&root)))?;
+            .with_context(|| format!("extracting the problems into {}", show(&root)))?;
         // Held until gauntlet exits, so no other version removes them meanwhile.
         static IN_USE: Mutex<Vec<File>> = Mutex::new(Vec::new());
         IN_USE.lock().unwrap_or_else(|e| e.into_inner()).push(in_use);
@@ -311,16 +311,16 @@ pub struct Lock {
 /// Take `<data>/.lock`, or fail with a one-line explanation if another
 /// gauntlet holds it.
 pub fn lock(data: &Path) -> Result<Lock> {
-    fs::create_dir_all(data).wrap_err_with(|| format!("creating {}", show(data)))?;
+    fs::create_dir_all(data).with_context(|| format!("creating {}", show(data)))?;
     let path = data.join(LOCK);
-    let file = open_lock(&path).wrap_err_with(|| format!("opening {}", show(&path)))?;
+    let file = open_lock(&path).with_context(|| format!("opening {}", show(&path)))?;
     // Spelled out: newer std has an inherent `File::try_lock` with another error type.
     match fs4::FileExt::try_lock(&file) {
         Ok(()) => Ok(Lock { _file: file }),
         Err(fs4::TryLockError::WouldBlock) => {
             Err(user(format!("another gauntlet already has {} open; close it first", show(data))))
         }
-        Err(fs4::TryLockError::Error(e)) => Err(e).wrap_err_with(|| format!("locking {}", show(&path))),
+        Err(fs4::TryLockError::Error(e)) => Err(e).with_context(|| format!("locking {}", show(&path))),
     }
 }
 
