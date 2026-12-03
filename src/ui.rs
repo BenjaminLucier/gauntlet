@@ -4,7 +4,7 @@ use std::fmt;
 use std::path::Path;
 use std::time::Duration;
 
-use color_eyre::eyre::Report;
+use anyhow::Error;
 
 use crate::problem::{Workspace, relative_path};
 use crate::runner::{Outcome, SENTINEL};
@@ -41,8 +41,8 @@ impl fmt::Display for UserError {
 
 impl std::error::Error for UserError {}
 
-pub fn user(msg: impl Into<String>) -> Report {
-    Report::new(UserError(msg.into()))
+pub fn user(msg: impl Into<String>) -> Error {
+    Error::new(UserError(msg.into()))
 }
 
 pub fn render_outcome(outcome: &Outcome, timeout: Duration) -> String {

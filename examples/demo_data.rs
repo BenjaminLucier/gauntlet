@@ -21,7 +21,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use color_eyre::eyre::{Result, bail, eyre};
+use anyhow::{Result, anyhow, bail};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, ToSpan, ZonedDateTime};
 use serde_json::{Value, json};
@@ -66,7 +66,7 @@ fn main() -> Result<()> {
 
     let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
     let problems = load(&content)?;
-    let last = problems.iter().position(|p| p.id == LAST_SOLVED).ok_or_else(|| eyre!("no {LAST_SOLVED}"))?;
+    let last = problems.iter().position(|p| p.id == LAST_SOLVED).ok_or_else(|| anyhow!("no {LAST_SOLVED}"))?;
     let solved = &problems[..=last];
 
     let mut rng = Rng(SEED);
@@ -176,7 +176,7 @@ fn load(content: &Path) -> Result<Vec<Problem>> {
 /// gauntlet attaches itself.
 fn working(p: &Problem) -> Result<String> {
     let solution = fs::read_to_string(p.dir.join("solution.rs"))?;
-    let code = solution.trim_end().strip_suffix(TESTS_MOD).ok_or_else(|| eyre!("{}: no tests module", p.id))?;
+    let code = solution.trim_end().strip_suffix(TESTS_MOD).ok_or_else(|| anyhow!("{}: no tests module", p.id))?;
     Ok(format!("{}\n", code.trim_end()))
 }
 

@@ -20,7 +20,7 @@ use std::io::{self, BufRead, Write};
 use std::process::ExitCode;
 use std::sync::Mutex;
 
-use color_eyre::eyre::{Result, WrapErr};
+use anyhow::{Context, Result};
 
 use crate::core::Gauntlet;
 use crate::dirs::{Dirs, show};
@@ -94,8 +94,6 @@ const INDEX_END: &str = "<!-- problems:end -->";
 const FLAGS: [&str; 8] = ["--yes", "-y", "--delete", "--clean", "--help", "-h", "--version", "-V"];
 
 fn main() -> Result<ExitCode> {
-    let hook = color_eyre::config::HookBuilder::default();
-    if no_color() { hook.theme(color_eyre::config::Theme::new()) } else { hook }.install()?;
     // The plain-text output is coloured with escape codes, which the
     // Windows console shows as such unless asked not to.
     #[cfg(windows)]
@@ -339,7 +337,7 @@ fn reset(dirs: &Dirs, yes: bool, lock: dirs::Lock) -> Result<bool> {
         println!("Nothing changed.");
         return Ok(false);
     }
-    let removed = dirs::reset(&dirs.data, &dirs.build_dir(), lock).wrap_err_with(|| format!("resetting {data}"))?;
+    let removed = dirs::reset(&dirs.data, &dirs.build_dir(), lock).with_context(|| format!("resetting {data}"))?;
     if removed.is_empty() {
         println!("Nothing to reset in {data}.");
     } else {
@@ -442,7 +440,7 @@ fn write_readme_index(dirs: &Dirs) -> Result<bool> {
     let ws = Workspace::discover()?;
     let here = std::env::current_dir()?;
     let path = here.join("README.md");
-    let text = fs::read_to_string(&path).wrap_err_with(|| format!("reading {}", path.display()))?;
+    let text = fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
     let (Some(a), Some(b)) = (text.find(INDEX_START), text.find(INDEX_END)) else {
         return Err(user(format!("{} needs {INDEX_START} and {INDEX_END} markers", path.display())));
     };

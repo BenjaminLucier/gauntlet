@@ -16,7 +16,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use color_eyre::eyre::{Result, WrapErr};
+use anyhow::{Context, Result};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -137,7 +137,7 @@ impl EventLog {
         let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
-            Err(e) => return Err(e).wrap_err_with(|| format!("reading {}", path.display())),
+            Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
         };
         let mut entries = Vec::new();
         let mut start = 0;
@@ -168,7 +168,7 @@ impl EventLog {
         // A whole last event without its newline: the next append needs one.
         if bytes.last().is_some_and(|&b| b != b'\n') && start > bytes.len() {
             let mut file = OpenOptions::new().append(true).open(&path)?;
-            file.write_all(b"\n").wrap_err_with(|| format!("repairing {}", path.display()))?;
+            file.write_all(b"\n").with_context(|| format!("repairing {}", path.display()))?;
         }
         Ok((EventLog { path }, entries))
     }
@@ -181,7 +181,7 @@ impl EventLog {
             .create(true)
             .append(true)
             .open(&self.path)
-            .wrap_err_with(|| format!("opening {}", self.path.display()))?;
+            .with_context(|| format!("opening {}", self.path.display()))?;
         // One write of the whole line (`File` is unbuffered), so a crash
         // leaves at most a cut-short last line, which `open` drops.
         let mut line = serde_json::to_string(entry)?;
@@ -207,7 +207,7 @@ fn truncate(path: &Path, len: usize) -> Result<()> {
         .write(true)
         .open(path)
         .and_then(|f| f.set_len(len as u64))
-        .wrap_err_with(|| format!("repairing {}", path.display()))
+        .with_context(|| format!("repairing {}", path.display()))
 }
 
 #[cfg(test)]
