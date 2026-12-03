@@ -140,13 +140,12 @@ impl Db {
                     self.redone.remove(problem);
                 }
                 if let Some(r) = run {
-                    match self.runs.get_mut(r) {
-                        Some(run) => {
-                            run.times
-                                .entry(problem.clone())
-                                .or_insert(secs.unwrap_or(0.0).max(0.0));
-                        }
-                        None => tracing::warn!(run = r, "solve for an unknown run"),
+                    if let Some(run) = self.runs.get_mut(r) {
+                        run.times
+                            .entry(problem.clone())
+                            .or_insert(secs.unwrap_or(0.0).max(0.0));
+                    } else {
+                        tracing::warn!(run = r, "solve for an unknown run");
                     }
                 }
                 self.solves.entry(problem.clone()).or_default().push(Solve {
@@ -446,13 +445,13 @@ mod tests {
 
     impl Log {
         fn push(&mut self, event: Event) -> &mut Log {
-            let t =
-                at("2026-11-01T10:00:00Z") + jiff::SignedDuration::from_mins(self.0.len() as i64);
+            let t = at("2026-11-01T10:00:00Z")
+                + jiff::SignedDuration::from_mins(i64::try_from(self.0.len()).unwrap());
             self.0.push(Entry { at: t, event });
             self
         }
         fn start(&mut self, run: u32, scope: &str, problems: &[&str]) -> &mut Log {
-            let problems = problems.iter().map(|p| p.to_string()).collect();
+            let problems = problems.iter().map(ToString::to_string).collect();
             self.push(Event::RunStarted {
                 run,
                 scope: scope.into(),

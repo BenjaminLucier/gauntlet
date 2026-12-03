@@ -556,7 +556,7 @@ impl<'g> App<'g> {
     fn handle(&mut self, msg: Msg) -> Result<()> {
         match msg {
             Msg::Term(TermEvent::Key(key)) if key.kind == KeyEventKind::Press => {
-                self.on_key(key)?
+                self.on_key(key)?;
             }
             Msg::Term(_) => {}
             Msg::FileChanged(path) => {
@@ -753,13 +753,13 @@ impl<'g> App<'g> {
                     }
                 }
                 Popup::RunOver(over) => {
-                    if !matches!(
+                    if matches!(
                         code,
                         KeyCode::Enter | KeyCode::Esc | KeyCode::Char(' ' | 'q')
                     ) {
-                        self.popup = Some(Popup::RunOver(over));
-                    } else {
                         self.prompt_rating(None);
+                    } else {
+                        self.popup = Some(Popup::RunOver(over));
                     }
                 }
                 // Scroll keys scroll; any other key closes it.
@@ -777,7 +777,7 @@ impl<'g> App<'g> {
             KeyCode::Char('q') => self.quit = true,
             KeyCode::Esc => match self.tab {
                 Tab::Info if self.info_view != InfoView::Statement => {
-                    self.info_view = InfoView::Statement
+                    self.info_view = InfoView::Statement;
                 }
                 Tab::Arena => self.quit = true,
                 _ => self.tab = Tab::Arena,
@@ -904,9 +904,10 @@ impl<'g> App<'g> {
             KeyCode::Char('p') | KeyCode::Left => {
                 pos.checked_sub(1).and_then(|p| view.get(p).copied())
             }
-            KeyCode::Char('u') => match self.g.next_up() {
-                Some(i) => Some(i),
-                None => {
+            KeyCode::Char('u') => {
+                if let Some(i) = self.g.next_up() {
+                    Some(i)
+                } else {
                     let done = if self.g.review {
                         "Nothing left to review"
                     } else {
@@ -915,7 +916,7 @@ impl<'g> App<'g> {
                     self.note(done, theme::good());
                     None
                 }
-            },
+            }
             _ => return Ok(false),
         };
         if let Some(i) = target.filter(|&i| i != self.idx) {
@@ -1217,6 +1218,7 @@ impl<'g> App<'g> {
         frame.render_widget(Paragraph::new(help), right);
     }
 
+    #[expect(clippy::too_many_lines, reason = "one table of every screen's keys")]
     fn footer_keys(&self) -> &'static [(&'static str, &'static str)] {
         let run = self.in_run();
         match self.tab {
@@ -1353,6 +1355,7 @@ fn ansi(s: &str) -> Text<'static> {
 }
 
 /// Every key, in a popup that scrolls when the terminal is too short for it.
+#[expect(clippy::too_many_lines, reason = "one table of every key")]
 fn draw_help(in_run: bool, frame: &mut Frame, offset: &mut u16) {
     let section = |s: &str| Line::from(format!(" {s}").bold().fg(accent()));
     let key = |k: &str, what: &str| {
@@ -1547,7 +1550,7 @@ mod tests {
     }
 
     fn load(s: &Scratch, run: bool) -> Gauntlet {
-        let mut g = Gauntlet::with_workspace(Workspace::discover_in(s.0.clone()).unwrap()).unwrap();
+        let mut g = Gauntlet::with_workspace(Workspace::discover_in(&s.0).unwrap()).unwrap();
         if run {
             g.start_or_resume_run(None).unwrap();
         }

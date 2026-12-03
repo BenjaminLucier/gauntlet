@@ -1,6 +1,6 @@
 //! Plain-text output for the few commands that run outside the TUI.
 
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::path::Path;
 use std::time::Duration;
 
@@ -73,9 +73,9 @@ pub fn render_index(ws: &Workspace, readme_dir: &Path) -> String {
                 out.push('\n');
             }
             let s = ws.section_of(p);
-            out.push_str(&format!("### {}\n\n", s.title));
+            let _ = write!(out, "### {}\n\n", s.title);
             if !s.description.is_empty() {
-                out.push_str(&format!("{}\n\n", s.description));
+                let _ = write!(out, "{}\n\n", s.description);
             }
             out.push_str("| Problem | Difficulty |\n|---|---|\n");
             last = Some(p.section);
@@ -83,7 +83,7 @@ pub fn render_index(ws: &Workspace, readme_dir: &Path) -> String {
         let readme = relative_path(readme_dir, &p.readme())
             .to_string_lossy()
             .replace('\\', "/");
-        out.push_str(&format!("| [{}]({readme}) | {} |\n", p.title, p.difficulty,));
+        let _ = writeln!(out, "| [{}]({readme}) | {} |", p.title, p.difficulty);
     }
     out
 }

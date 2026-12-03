@@ -269,6 +269,7 @@ fn overview(
     let (solved, total) = g.progress(ALL);
     let streak = g.streak();
     let title = format!("Everything · {streak}-day streak");
+    #[expect(clippy::cast_precision_loss, reason = "problem counts are small")]
     frame.render_widget(
         Gauge::default()
             .block(panel(&title))
@@ -286,16 +287,16 @@ fn overview(
     draw_review(g, &up, frame, suggested, review);
 
     // Recent solves, newest first.
-    let mut solves: Vec<(usize, &Solve)> = (0..g.ws.problems.len())
+    let mut latest: Vec<(usize, &Solve)> = (0..g.ws.problems.len())
         .flat_map(|i| g.db.history(&g.problem(i).id).iter().map(move |s| (i, s)))
         .collect();
-    solves.sort_by_key(|(_, s)| std::cmp::Reverse(s.at));
-    solves.truncate(100);
-    details.rows.extend(solves.iter().map(|(i, _)| *i));
+    latest.sort_by_key(|(_, s)| std::cmp::Reverse(s.at));
+    latest.truncate(100);
+    details.rows.extend(latest.iter().map(|(i, _)| *i));
     // Narrow: no level; narrower still: no date either.
     let width = recent.width.saturating_sub(2);
     let (when, level) = (width >= 70, width >= 50);
-    let rows: Vec<Row> = solves
+    let rows: Vec<Row> = latest
         .iter()
         .map(|&(i, s)| {
             let p = g.problem(i);
@@ -323,7 +324,7 @@ fn overview(
         header.insert(0, "When");
     }
     let table = Table::new(rows, widths).header(Row::new(header).style(dim()));
-    let title = if solves.is_empty() {
+    let title = if latest.is_empty() {
         "Recent solves: none yet"
     } else {
         "Recent solves"
@@ -473,6 +474,10 @@ fn solve_result(g: &Gauntlet, s: &Solve) -> Line<'static> {
 
 /// A section: progress, its PB and a table of its problems, in content
 /// order or least trivial first.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one screen's layout, read top to bottom"
+)]
 fn section(
     g: &Gauntlet,
     scope: &str,
@@ -495,6 +500,7 @@ fn section(
     ])
     .areas(area);
 
+    #[expect(clippy::cast_precision_loss, reason = "problem counts are small")]
     frame.render_widget(
         Gauge::default()
             .block(panel(&g.ws.scope_title(scope)))
@@ -614,6 +620,10 @@ fn sum_of_best_line(sob: crate::db::SumOfBest) -> Line<'static> {
 
 // ────────────────────────────────────────────────────────────── problem ──
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one screen's layout, read top to bottom"
+)]
 fn problem(g: &Gauntlet, idx: usize, frame: &mut Frame, area: Rect, details: &mut Details) {
     let p = g.problem(idx);
     let history = g.db.history(&p.id);
@@ -714,15 +724,19 @@ fn problem(g: &Gauntlet, idx: usize, frame: &mut Frame, area: Rect, details: &mu
     }
     frame.render_widget(Paragraph::new(lines).block(panel("Summary")), summary);
 
-    let timed: Vec<(f64, f64)> = history
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "Unix seconds are far below 2^52"
+    )]
+    let points: Vec<(f64, f64)> = history
         .iter()
         .filter(|s| g.db.counts_for_runs(s))
         .filter_map(|s| Some((s.at.as_second() as f64, s.secs?)))
         .collect();
-    let top = timed.iter().map(|&(_, y)| y).fold(0.0, f64::max).max(1.0) * 1.1;
+    let top = points.iter().map(|&(_, y)| y).fold(0.0, f64::max).max(1.0) * 1.1;
     let top_label = fmt::secs(top);
     if !times.is_empty() {
-        run_times(frame, times, &timed, top, &top_label);
+        run_times(frame, times, &points, top, &top_label);
     }
 
     // Every solve, newest first. Narrow: no mode, which the result shows
@@ -838,6 +852,10 @@ fn run_times(frame: &mut Frame, area: Rect, points: &[(f64, f64)], top: f64, top
     } else {
         (x0, x1)
     };
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "an axis bound in Unix seconds"
+    )]
     let day = |x: f64| {
         Timestamp::from_second(x as i64).map_or_else(
             |_| String::new(),
@@ -879,6 +897,10 @@ fn run_times(frame: &mut Frame, area: Rect, points: &[(f64, f64)], top: f64, top
 
 // ───────────────────────────────────────────────────────────────── runs ──
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one screen's layout, read top to bottom"
+)]
 fn runs(g: &Gauntlet, frame: &mut Frame, area: Rect, details: &mut Details) {
     let all: Vec<&crate::db::Run> = g.db.runs().rev().collect();
     let live = g.run.as_ref();
@@ -1091,7 +1113,7 @@ mod tests {
     #[test]
     fn the_overview_fits_suggested_review_and_recent_solves_at_any_size() {
         let s = sample("stats-overview");
-        let mut g = Gauntlet::with_workspace(Workspace::discover_in(s.0.clone()).unwrap()).unwrap();
+        let mut g = Gauntlet::with_workspace(Workspace::discover_in(&s.0).unwrap()).unwrap();
         for (id, r) in [("option", 1), ("dup", 2), ("two_sum", 5), ("min_stack", 1)] {
             let i = g.idx_of(id).unwrap();
             g.open(i).unwrap();

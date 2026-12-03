@@ -75,6 +75,10 @@ impl Perf {
 }
 
 /// How many times `reference` `mine` is, where both are known.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "runtimes and memory sizes are far below 2^52"
+)]
 pub fn ratio(mine: Option<u64>, reference: Option<u64>) -> Option<f64> {
     Some(mine? as f64 / reference?.max(1) as f64)
 }
@@ -87,6 +91,10 @@ pub struct Nudge {
 }
 
 impl Nudge {
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "runtimes and memory sizes are far below 2^52"
+    )]
     pub fn of(mine: Perf, reference: Perf) -> Option<Nudge> {
         let off = |mine: Option<u64>, reference: Option<u64>, ratio: f64, gap: u64| match (
             mine, reference,
@@ -310,7 +318,7 @@ mod tests {
         let s = sample("perf-cache");
         s.write("content/02_arrays/01_dup/solution.rs", "pub fn f() {}\n");
         s.write("content/02_arrays/01_dup/tests.rs", "#[test]\nfn t() {}\n");
-        let ws = Workspace::discover_in(s.0.clone()).unwrap();
+        let ws = Workspace::discover_in(&s.0).unwrap();
         let dup = ws.problems.iter().find(|p| p.id == "dup").unwrap();
         let reference = Reference::of(&ws, dup);
         let key = reference.key().expect("rustc is installed");
@@ -370,7 +378,7 @@ mod tests {
             "content/02_arrays/01_dup/tests.rs",
             "use super::*;\n#[test]\nfn t() { assert_eq!(f(), 2); }\n",
         );
-        let ws = Workspace::discover_in(s.0.clone()).unwrap();
+        let ws = Workspace::discover_in(&s.0).unwrap();
         let dup = ws.problems.iter().find(|p| p.id == "dup").unwrap();
         let measured = Reference::of(&ws, dup)
             .measure(&ws.env())

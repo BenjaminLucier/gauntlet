@@ -69,7 +69,7 @@ fn draw_header(app: &App, frame: &mut Frame, area: Rect) {
         // The clock goes last, so nothing moves as it gains a digit.
         match g.db.problem_best(&p.id, Some(state.run)) {
             Some(pb) => {
-                facts.push(format!("best {} (run {})", fmt::secs(pb.secs), pb.run).fg(muted()))
+                facts.push(format!("best {} (run {})", fmt::secs(pb.secs), pb.run).fg(muted()));
             }
             None => facts.push("no best yet".fg(muted())),
         }

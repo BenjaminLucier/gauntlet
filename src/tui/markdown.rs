@@ -1,6 +1,6 @@
 //! Markdown rendered for the terminal rather than shown as source: no `#`
 //! heading markers or code fences, Catppuccin colours (as in Helix), and code
-//! highlighted with the matching Catppuccin TextMate theme.
+//! highlighted with the matching Catppuccin `TextMate` theme.
 
 use std::sync::LazyLock;
 
@@ -51,7 +51,7 @@ impl StyleSheet for Sheet {
             .add_modifier(Modifier::BOLD)
     }
 
-    fn heading_marker(&self, _level: u8) -> &str {
+    fn heading_marker(&self, _level: u8) -> &'static str {
         ""
     }
 

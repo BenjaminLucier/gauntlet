@@ -242,6 +242,10 @@ mod tests {
         assert_eq!(compare_versions("3.13.2", "3.13"), Ordering::Greater);
     }
 
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "stands in for running a command, which can fail"
+    )]
     fn ran(ok: bool, text: &str) -> io::Result<(bool, String)> {
         Ok((ok, text.to_string()))
     }

@@ -136,9 +136,9 @@ impl Gauntlet {
 
     /// Those of `idxs` up for review, in review order (see [`Db::review_order`]).
     pub fn review_order(&self, idxs: &[usize]) -> Vec<usize> {
-        let ids: Vec<&str> = idxs.iter().map(|&i| self.problem(i).id.as_str()).collect();
+        let problem_ids: Vec<&str> = idxs.iter().map(|&i| self.problem(i).id.as_str()).collect();
         self.db
-            .review_order(&ids)
+            .review_order(&problem_ids)
             .into_iter()
             .filter_map(|id| self.idx_of(id))
             .collect()
@@ -293,7 +293,7 @@ impl Gauntlet {
     fn compute_touched(&self, idx: usize) -> bool {
         let p = self.problem(idx);
         let path = self.ws.attempt(p);
-        path.exists() && !self.ws.is_pristine(p, &path)
+        path.exists() && !p.is_pristine(&path)
     }
 
     /// Re-check a completionist working file after it changed on disk.
@@ -454,12 +454,12 @@ impl Gauntlet {
             return Err(user(format!("{scope} has no problems")));
         }
         let run = self.db.next_run_id();
+        let state = RunState::new(run, scope, &problems);
         self.record(Event::RunStarted {
             run,
             scope: scope.to_string(),
-            problems: problems.clone(),
+            problems,
         })?;
-        let state = RunState::new(run, scope, &problems);
         state.save(&self.ws.run_state_file())?;
         self.run = Some(state);
         Ok(())
@@ -702,7 +702,7 @@ mod tests {
     use crate::problem::tests::{Scratch, sample};
 
     fn load(s: &Scratch) -> Gauntlet {
-        Gauntlet::with_workspace(Workspace::discover_in(s.0.clone()).unwrap()).unwrap()
+        Gauntlet::with_workspace(Workspace::discover_in(&s.0).unwrap()).unwrap()
     }
 
     #[test]
@@ -770,7 +770,7 @@ mod tests {
 
         // Redo: a fresh template, and the next pass is another solve.
         g.redo(0).unwrap();
-        assert!(g.ws.is_pristine(g.problem(0), &file));
+        assert!(g.problem(0).is_pristine(&file));
         assert_eq!(
             g.record_pass(0, Perf::default()).unwrap(),
             Some(Solved::Completionist)
@@ -974,13 +974,13 @@ mod tests {
         let state_file = g.ws.run_state_file();
         g.run.as_mut().unwrap().charge(Duration::from_secs(30));
         g.save_run().unwrap();
-        let stale = fs::read(&state_file).unwrap();
+        let before = fs::read(&state_file).unwrap();
         let Some(Solved::Run { secs, .. }) = g.record_pass(dup, Perf::default()).unwrap() else {
             panic!()
         };
 
         // Gauntlet died after logging the solve, before saving run.json.
-        fs::write(&state_file, &stale).unwrap();
+        fs::write(&state_file, &before).unwrap();
         let mut g = load(&s);
         let state = g.run.as_ref().unwrap();
         assert_eq!(
@@ -996,14 +996,14 @@ mod tests {
         assert_eq!(g.run_progress(), Some((1, 2)));
 
         g.start_or_resume_run(None).unwrap();
-        let stale = fs::read(&state_file).unwrap();
+        let before = fs::read(&state_file).unwrap();
         let events = fs::read_to_string(g.ws.events_file()).unwrap();
         assert!(matches!(
             g.record_pass(two, Perf::default()).unwrap(),
             Some(Solved::Run { finished: true, .. })
         ));
         // ... after logging the end of the run, before removing run.json.
-        fs::write(&state_file, &stale).unwrap();
+        fs::write(&state_file, &before).unwrap();
         let g = load(&s);
         assert!(g.run.is_none() && !state_file.exists());
         assert_eq!(g.db.run(1).unwrap().status(), RunStatus::Finished);
@@ -1013,7 +1013,7 @@ mod tests {
         let (solved, finished) = solved.trim_end().rsplit_once('\n').unwrap();
         assert!(finished.contains("run_finished") && solved.starts_with(&events));
         fs::write(g.ws.events_file(), format!("{solved}\n")).unwrap();
-        fs::write(&state_file, &stale).unwrap();
+        fs::write(&state_file, &before).unwrap();
         let g = load(&s);
         assert!(g.run.is_none() && !state_file.exists());
         assert_eq!(g.db.run(1).unwrap().status(), RunStatus::Finished);

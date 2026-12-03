@@ -28,7 +28,7 @@ use crate::dirs::{Dirs, show};
 use crate::problem::{REQUIRED_FILES, SOLUTION, TEMPLATE, Workspace};
 use crate::runner::{Code, Outcome, SENTINEL};
 use crate::store::Rating;
-use crate::ui::*;
+use crate::ui::{BOLD, GREEN, RED, RESET, UserError, render_index, render_outcome, user};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -46,11 +46,11 @@ const LOG_HOME: &str = if cfg!(windows) {
 
 /// The help text. `dirs` fills in where things are, if it could be worked out.
 fn usage(dirs: Option<&Dirs>) -> String {
-    let at = |f: fn(&Dirs) -> String, unknown: &str| dirs.map_or_else(|| unknown.to_string(), f);
-    let data = at(|d| show(&d.data), DATA_HOME);
     fn builtin(d: &Dirs) -> String {
         format!("built in, extracted to {}", show(&d.cache.join("content")))
     }
+    let at = |f: fn(&Dirs) -> String, unknown: &str| dirs.map_or_else(|| unknown.to_string(), f);
+    let data = at(|d| show(&d.data), DATA_HOME);
     let content = at(
         |d| {
             d.content_override
@@ -167,6 +167,10 @@ struct RunArgs {
     delete: bool,
     /// Delete the saved code of finished run N, or of every finished run (PBs are kept).
     #[arg(long, value_name = "N")]
+    #[expect(
+        clippy::option_option,
+        reason = "clap: absent, `--clean`, or `--clean N`"
+    )]
     clean: Option<Option<u32>>,
 }
 
@@ -185,7 +189,7 @@ fn main() -> Result<ExitCode> {
             ExitCode::FAILURE
         }),
         // Not a bug: one plain line.
-        Err(e) if e.chain().any(|c| c.is::<UserError>()) => {
+        Err(e) if e.chain().any(|c| c.downcast_ref::<UserError>().is_some()) => {
             eprintln!("gauntlet: {e:#}");
             Ok(ExitCode::FAILURE)
         }
@@ -233,7 +237,7 @@ fn run(cli: Cli) -> Result<bool> {
                     show(&ws.roots.content)
                 )));
             }
-            check(&ws, &idxs)?
+            check(&ws, &idxs)
         }
         Some(Command::Readme) => write_readme_index(&dirs)?,
         Some(Command::Snapshot { which, keys, size }) => {
@@ -431,7 +435,11 @@ fn reset(dirs: &Dirs, yes: bool, lock: dirs::Lock) -> Result<bool> {
 
 /// Maintainer check: the reference solution passes, the untouched template reports
 /// "not started", both are lint-clean, and nothing references outside sources.
-fn check(ws: &Workspace, idxs: &[usize]) -> Result<bool> {
+#[expect(
+    clippy::too_many_lines,
+    reason = "one list of checks, read top to bottom"
+)]
+fn check(ws: &Workspace, idxs: &[usize]) -> bool {
     let mut failures: Vec<(String, String)> = Vec::new();
     for p in idxs.iter().map(|&i| &ws.problems[i]) {
         let env = ws.env();
@@ -462,8 +470,10 @@ fn check(ws: &Workspace, idxs: &[usize]) -> Result<bool> {
                     Outcome::Passed(_) if sol.runtime > env.timeout / 5 => {
                         problems_here.push(format!(
                             "{SOLUTION} tests are slow ({})",
-                            fmt::runtime(sol.runtime.as_millis() as u64)
-                        ))
+                            fmt::runtime(
+                                u64::try_from(sol.runtime.as_millis()).unwrap_or(u64::MAX)
+                            )
+                        ));
                     }
                     Outcome::Passed(_) => {}
                     other => problems_here.push(format!(
@@ -486,7 +496,8 @@ fn check(ws: &Workspace, idxs: &[usize]) -> Result<bool> {
                 match env.lint(&format!("{}-{label}-lint", p.id), code, true, true) {
                     Ok(lint) if lint.clean => {}
                     Ok(lint) => {
-                        problems_here.push(format!("{label} has clippy warnings:\n{}", lint.output))
+                        problems_here
+                            .push(format!("{label} has clippy warnings:\n{}", lint.output));
                     }
                     Err(e) => problems_here.push(format!("{label}: couldn't run clippy: {e}")),
                 }
@@ -535,7 +546,7 @@ fn check(ws: &Workspace, idxs: &[usize]) -> Result<bool> {
             failures.len()
         );
     }
-    Ok(failures.is_empty())
+    failures.is_empty()
 }
 
 /// `gauntlet readme`: rewrite the problem index in `./README.md`. Only in a
@@ -620,8 +631,7 @@ mod tests {
     fn review_with_nothing_to_review_does_not_open_the_tui() {
         let s = sample("main-review");
         let load = |scope: Option<&str>| {
-            let mut g =
-                Gauntlet::with_workspace(Workspace::discover_in(s.0.clone()).unwrap()).unwrap();
+            let mut g = Gauntlet::with_workspace(Workspace::discover_in(&s.0).unwrap()).unwrap();
             g.narrow_to_review(scope).unwrap();
             g
         };

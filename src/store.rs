@@ -343,7 +343,7 @@ mod tests {
         let path = dir.join("events.jsonl");
         let _ = fs::remove_dir_all(&dir);
         let (log, entries) = EventLog::open(path.clone()).unwrap();
-        assert!(entries.is_empty());
+        assert_eq!(entries.len(), 0);
         let e = Entry {
             at: Timestamp::now(),
             event: Event::RunFinished { run: 1 },
@@ -359,7 +359,8 @@ mod tests {
             .err()
             .expect("an unknown event is an error");
         assert!(
-            err.chain().any(|c| c.is::<crate::ui::UserError>()),
+            err.chain()
+                .any(|c| c.downcast_ref::<crate::ui::UserError>().is_some()),
             "{err:?}"
         );
         let err = format!("{err:#}");

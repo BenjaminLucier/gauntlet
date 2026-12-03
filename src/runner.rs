@@ -19,6 +19,7 @@
 
 use std::collections::VecDeque;
 use std::ffi::OsString;
+use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -243,7 +244,9 @@ impl Env {
         let mut cmd = Command::new(bin);
         cmd.args(["--color", color_flag(color), "--test-threads=1"]);
         let ran = {
-            let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+            let _turn = ONE_AT_A_TIME
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             // A program's first run after it's linked can take 100 ms longer
             // while macOS (or a virus scanner) checks it: listing the tests
             // takes that, so it doesn't count toward the runtime.
@@ -410,7 +413,7 @@ fn explain_compile_error(mut stderr: String) -> String {
         );
     }
     if let Some(hint) = toolchain::linker_hint(&stderr, std::env::consts::OS) {
-        stderr.push_str(&format!("\n{hint}\n"));
+        let _ = write!(stderr, "\n{hint}\n");
     }
     stderr
 }
@@ -466,9 +469,10 @@ pub fn attach_tests(source: &str, tests: &Path) -> String {
         text.push('\n');
     }
     let tests = string_literal(&tests.to_string_lossy());
-    text.push_str(&format!(
+    let _ = write!(
+        text,
         "\n// Added by gauntlet: the problem's tests.\n#[cfg(test)]\n#[path = {tests}]\nmod tests;\n"
-    ));
+    );
     text
 }
 
@@ -484,7 +488,9 @@ fn string_literal(s: &str) -> String {
             '\n' => lit.push_str("\\n"),
             '\r' => lit.push_str("\\r"),
             '\t' => lit.push_str("\\t"),
-            c if c.is_control() => lit.push_str(&format!("\\u{{{:x}}}", u32::from(c))),
+            c if c.is_control() => {
+                let _ = write!(lit, "\\u{{{:x}}}", u32::from(c));
+            }
             c => lit.push(c),
         }
     }
@@ -689,6 +695,10 @@ fn wait(
 /// from `wait4`, which reaps it. `child` must not be waited for or killed
 /// after that: std doesn't know it's gone, and its pid may be reused.
 #[cfg(unix)]
+#[expect(
+    unsafe_code,
+    reason = "wait4 reaps the child and reports its peak memory in one call"
+)]
 fn try_reap(child: &mut Child) -> io::Result<Option<(bool, Option<u64>)>> {
     use std::os::unix::process::ExitStatusExt;
     let pid = libc::pid_t::try_from(child.id()).map_err(io::Error::other)?;
@@ -696,7 +706,7 @@ fn try_reap(child: &mut Child) -> io::Result<Option<(bool, Option<u64>)>> {
     // SAFETY: `rusage` is plain integers, for which zero is a valid value.
     let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
     // SAFETY: `pid` is our unreaped child; `status` and `usage` are valid for writes.
-    match unsafe { libc::wait4(pid, &mut status, libc::WNOHANG, &mut usage) } {
+    match unsafe { libc::wait4(pid, &raw mut status, libc::WNOHANG, &raw mut usage) } {
         0 => Ok(None),
         -1 => match io::Error::last_os_error() {
             e if e.kind() == io::ErrorKind::Interrupted => Ok(None),
@@ -724,6 +734,10 @@ fn try_reap(child: &mut Child) -> io::Result<Option<(bool, Option<u64>)>> {
 /// If `child` has exited: whether it succeeded, and its peak working set,
 /// read while its handle is still open.
 #[cfg(windows)]
+#[expect(
+    unsafe_code,
+    reason = "the peak working set is only available through Win32"
+)]
 fn try_reap(child: &mut Child) -> io::Result<Option<(bool, Option<u64>)>> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::System::ProcessStatus::{
@@ -738,7 +752,8 @@ fn try_reap(child: &mut Child) -> io::Result<Option<(bool, Option<u64>)>> {
     let mut counters: PROCESS_MEMORY_COUNTERS = unsafe { std::mem::zeroed() };
     counters.cb = size;
     // SAFETY: the handle is the child's, open until `child` is dropped; `counters` is `size` bytes.
-    let ok = unsafe { K32GetProcessMemoryInfo(child.as_raw_handle(), &mut counters, size) } != 0;
+    let ok =
+        unsafe { K32GetProcessMemoryInfo(child.as_raw_handle(), &raw mut counters, size) } != 0;
     Ok(Some((
         status.success(),
         ok.then_some(counters.PeakWorkingSetSize as u64)
@@ -832,7 +847,7 @@ impl Drain {
                     Ok(0) => break,
                     Ok(n) => shared
                         .lock()
-                        .unwrap_or_else(|e| e.into_inner())
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
                         .push(&chunk[..n]),
                     Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
                     Err(_) => break,
@@ -849,7 +864,13 @@ impl Drain {
         let _ = self
             .done
             .recv_timeout(deadline.saturating_duration_since(Instant::now()));
-        std::mem::take(&mut *self.buf.lock().unwrap_or_else(|e| e.into_inner())).into_text()
+        std::mem::take(
+            &mut *self
+                .buf
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
+        .into_text()
     }
 }
 
@@ -930,18 +951,19 @@ mod tests {
     fn libtest(passed: u32, failures: &[(&str, &str)]) -> String {
         let mut out = format!("running {} tests\n", passed as usize + failures.len());
         for (name, _) in failures {
-            out.push_str(&format!("test tests::{name} ... FAILED\n"));
+            let _ = writeln!(out, "test tests::{name} ... FAILED");
         }
         out.push_str("\nfailures:\n\n");
         for (name, msg) in failures {
-            out.push_str(&format!("---- tests::{name} stdout ----\n\n"));
-            out.push_str(&format!(
+            let _ = write!(out, "---- tests::{name} stdout ----\n\n");
+            let _ = write!(
+                out,
                 "thread 'tests::{name}' panicked at x.rs:3:5:\n{msg}\n\n"
-            ));
+            );
         }
         out.push_str("\nfailures:\n");
         for (name, _) in failures {
-            out.push_str(&format!("    tests::{name}\n"));
+            let _ = writeln!(out, "    tests::{name}");
         }
         out + &format!(
             "\ntest result: FAILED. {passed} passed; {} failed; 0 ignored;\n",

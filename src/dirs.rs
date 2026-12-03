@@ -141,6 +141,8 @@ impl Dirs {
     /// Where the problems are read from: `$GAUNTLET_CONTENT_DIR`, or the
     /// embedded copy, extracted if it isn't already.
     pub fn content_dir(&self) -> Result<PathBuf> {
+        // Held until gauntlet exits, so no other version removes them meanwhile.
+        static IN_USE: Mutex<Vec<File>> = Mutex::new(Vec::new());
         if let Some(dir) = &self.content_override {
             return Ok(dir.clone());
         }
@@ -148,11 +150,9 @@ impl Dirs {
         let files = embedded();
         let (dir, in_use) = extract(&files, &root, &content_key(&files))
             .with_context(|| format!("extracting the problems into {}", show(&root)))?;
-        // Held until gauntlet exits, so no other version removes them meanwhile.
-        static IN_USE: Mutex<Vec<File>> = Mutex::new(Vec::new());
         IN_USE
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push(in_use);
         Ok(dir)
     }

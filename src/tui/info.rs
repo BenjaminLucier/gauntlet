@@ -4,6 +4,8 @@
 //! recorded. In a run there are no hints and no solution, just the statement,
 //! the tests and the target.
 
+use std::cmp::Ordering;
+
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Stylize;
@@ -39,7 +41,7 @@ pub fn draw(app: &mut App, frame: &mut Frame, area: Rect) {
     let statement_focused = in_run || app.info_focus == InfoPane::Statement;
     match app.info_view {
         InfoView::Solution if !in_run => {
-            draw_code(app, frame, main, statement_focused, InfoView::Solution)
+            draw_code(app, frame, main, statement_focused, InfoView::Solution);
         }
         InfoView::Tests => draw_code(app, frame, main, statement_focused, InfoView::Tests),
         _ => draw_statement(app, frame, main, statement_focused),
@@ -153,24 +155,26 @@ fn draw_hints(app: &mut App, frame: &mut Frame, area: Rect, focused: bool) {
     let mut lines: Vec<Line<'static>> = Vec::new();
     for (i, hint) in app.hint_texts.iter().enumerate() {
         let n = i + 1;
-        if i < shown {
-            lines.push(Line::from(format!("💡 Hint {n}").fg(theme::hint()).bold()));
-            lines.extend(hint.lines.iter().cloned());
-        } else if i == shown {
-            let label = format!("▸ Hint {n}");
-            lines.push(if focused {
-                Line::from(vec![
-                    label.fg(accent()).bold(),
-                    "   Enter to show".fg(muted()),
-                ])
-            } else {
-                Line::from(vec![
-                    label.fg(theme::text()),
-                    "   Tab, then Enter".fg(muted()),
-                ])
-            });
-        } else {
-            lines.push(Line::from(format!("· Hint {n}").fg(muted())));
+        match i.cmp(&shown) {
+            Ordering::Less => {
+                lines.push(Line::from(format!("💡 Hint {n}").fg(theme::hint()).bold()));
+                lines.extend(hint.lines.iter().cloned());
+            }
+            Ordering::Equal => {
+                let label = format!("▸ Hint {n}");
+                lines.push(if focused {
+                    Line::from(vec![
+                        label.fg(accent()).bold(),
+                        "   Enter to show".fg(muted()),
+                    ])
+                } else {
+                    Line::from(vec![
+                        label.fg(theme::text()),
+                        "   Tab, then Enter".fg(muted()),
+                    ])
+                });
+            }
+            Ordering::Greater => lines.push(Line::from(format!("· Hint {n}").fg(muted()))),
         }
         lines.push(Line::default());
     }

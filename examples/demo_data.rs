@@ -16,6 +16,14 @@
 //! The reference measurements in `reference.json` are made up too, keyed for
 //! this gauntlet and the `rustc` on `PATH` the way gauntlet keys its own.
 
+#![expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "made-up numbers, all small and positive"
+)]
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -62,6 +70,7 @@ struct Problem {
     difficulty: String,
 }
 
+#[expect(clippy::too_many_lines, reason = "the made-up history, told in order")]
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1).map(PathBuf::from);
     let (Some(data), Some(cache)) = (args.next(), args.next()) else {
@@ -345,10 +354,10 @@ struct Log(Vec<String>);
 impl Log {
     fn push(&mut self, at: Timestamp, event: Value) {
         let mut entry = json!({ "at": at.strftime("%Y-%m-%dT%H:%M:%SZ").to_string() });
-        entry
-            .as_object_mut()
-            .unwrap()
-            .extend(event.as_object().unwrap().clone());
+        let Value::Object(fields) = event else {
+            panic!("an event is a JSON object");
+        };
+        entry.as_object_mut().unwrap().extend(fields);
         self.0.push(format!("{entry}\n"));
     }
 
@@ -370,7 +379,7 @@ impl Log {
     }
 }
 
-/// SplitMix64: the same history every time, without a dependency.
+/// `SplitMix64`: the same history every time, without a dependency.
 struct Rng(u64);
 
 impl Rng {

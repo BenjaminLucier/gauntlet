@@ -182,6 +182,17 @@ pub struct Problem {
 }
 
 impl Problem {
+    /// Whether the file at `path` is exactly a fresh template, but for line
+    /// endings: an editor on Windows may save it with CRLF.
+    pub fn is_pristine(&self, path: &Path) -> bool {
+        match (fs::read_to_string(path), self.template_code()) {
+            (Ok(current), Ok(fresh)) => {
+                current.replace("\r\n", "\n") == fresh.replace("\r\n", "\n")
+            }
+            _ => false,
+        }
+    }
+
     pub fn readme(&self) -> PathBuf {
         self.dir.join("README.md")
     }
@@ -310,8 +321,8 @@ impl Workspace {
 
     /// A workspace with everything under `root` (see [`Roots::at`]).
     #[cfg(test)]
-    pub fn discover_in(root: PathBuf) -> Result<Workspace> {
-        Self::discover_roots(Roots::at(&root))
+    pub fn discover_in(root: &Path) -> Result<Workspace> {
+        Self::discover_roots(Roots::at(root))
     }
 
     pub fn discover_roots(roots: Roots) -> Result<Workspace> {
@@ -477,7 +488,7 @@ impl Workspace {
                     .map(|s| (edit_distance(&q, s), s))
                     .filter(|&(d, _)| d <= q.len() / 3 + 1)
                     .collect();
-                close.sort();
+                close.sort_unstable();
                 let close: Vec<&str> = close.into_iter().take(3).map(|(_, s)| s).collect();
                 if close.is_empty() {
                     return Err(user(format!("no section or problem matches {query:?}")));
@@ -559,17 +570,6 @@ impl Workspace {
         section
             .or_else(problem)
             .map_or_else(|| scope.to_string(), Clone::clone)
-    }
-
-    /// Whether the file at `path` is exactly a fresh template, but for line
-    /// endings: an editor on Windows may save it with CRLF.
-    pub fn is_pristine(&self, p: &Problem, path: &Path) -> bool {
-        match (fs::read_to_string(path), p.template_code()) {
-            (Ok(current), Ok(fresh)) => {
-                current.replace("\r\n", "\n") == fresh.replace("\r\n", "\n")
-            }
-            _ => false,
-        }
     }
 
     /// (Over)write `path` with a fresh template. Nothing is archived. A new
@@ -703,7 +703,7 @@ pub mod tests {
     }
 
     /// Three sections: `drills` = [option] (a drill section), `arrays` =
-    /// [dup, two_sum] and `stack` = [min_stack].
+    /// [dup, `two_sum`] and `stack` = [`min_stack`].
     pub fn sample(name: &str) -> Scratch {
         let s = Scratch::new(name);
         s.write("content/02_arrays/section.toml", "title = \"Arrays\"\n");
@@ -750,7 +750,7 @@ pub mod tests {
     #[test]
     fn discovers_sections_and_problems_in_order() {
         let s = sample("order");
-        let ws = Workspace::discover_in(s.0.clone()).unwrap();
+        let ws = Workspace::discover_in(&s.0).unwrap();
         let ids: Vec<&str> = ws.problems.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, ["option", "dup", "two_sum", "min_stack"]);
         let sections: Vec<(&str, bool)> = ws
@@ -776,17 +776,14 @@ pub mod tests {
         let s = sample("partial");
         // Still being written: no problem.toml yet.
         s.write("content/01_drills/02_wip/README.md", "## Description\n");
-        let ws = Workspace::discover_in(s.0.clone()).unwrap();
+        let ws = Workspace::discover_in(&s.0).unwrap();
         assert_eq!(ws.problems.len(), 4);
         // Not a section: no section.toml.
         s.write("content/notes/README.md", "scratch\n");
-        assert_eq!(
-            Workspace::discover_in(s.0.clone()).unwrap().problems.len(),
-            4
-        );
+        assert_eq!(Workspace::discover_in(&s.0).unwrap().problems.len(), 4);
 
         s.write("content/01_drills/03_bad/problem.toml", "title = ");
-        let err = format!("{:?}", Workspace::discover_in(s.0.clone()).err().unwrap());
+        let err = format!("{:?}", Workspace::discover_in(&s.0).err().unwrap());
         // Paths are shown with the platform's separator.
         let sep = std::path::MAIN_SEPARATOR;
         assert!(err.contains(&format!("03_bad{sep}problem.toml")), "{err}");
@@ -801,10 +798,7 @@ pub mod tests {
             } else {
                 s.problem(rel, "Again");
             }
-            format!(
-                "{:?}",
-                Workspace::discover_in(s.0.clone()).err().expect("a clash")
-            )
+            format!("{:?}", Workspace::discover_in(&s.0).err().expect("a clash"))
         };
         let sep = std::path::MAIN_SEPARATOR;
         // Problem and problem, in different sections.
@@ -827,7 +821,7 @@ pub mod tests {
     #[test]
     fn working_files_are_the_template_without_its_tests() {
         let s = sample("attempt");
-        let ws = Workspace::discover_in(s.0.clone()).unwrap();
+        let ws = Workspace::discover_in(&s.0).unwrap();
         let p = &ws.problems[2];
         let attempt = ws.attempt(p);
         ws.ensure_fresh(p, &attempt).unwrap();
@@ -836,14 +830,11 @@ pub mod tests {
             fs::read_to_string(&attempt).unwrap(),
             "// Two Sum\npub fn f() {}\n"
         );
-        assert!(ws.is_pristine(p, &attempt));
+        assert!(p.is_pristine(&attempt));
         fs::write(&attempt, "// Two Sum\r\npub fn f() {}\r\n").unwrap();
-        assert!(
-            ws.is_pristine(p, &attempt),
-            "saved with CRLF, still untouched"
-        );
+        assert!(p.is_pristine(&attempt), "saved with CRLF, still untouched");
         fs::write(&attempt, "// mine").unwrap();
-        assert!(!ws.is_pristine(p, &attempt));
+        assert!(!p.is_pristine(&attempt));
         ws.ensure_fresh(p, &attempt).unwrap();
         assert_eq!(
             fs::read_to_string(&attempt).unwrap(),
@@ -851,19 +842,19 @@ pub mod tests {
             "ensure keeps work"
         );
         ws.write_fresh(p, &attempt).unwrap();
-        assert!(ws.is_pristine(p, &attempt));
+        assert!(p.is_pristine(&attempt));
 
         let run_file = ws.run_file(7, p);
         ws.write_fresh(p, &run_file).unwrap();
         assert!(run_file.ends_with("data/runs/7/two_sum.rs"));
-        assert!(ws.is_pristine(p, &run_file));
+        assert!(p.is_pristine(&run_file));
         assert_eq!(ws.run_dirs(), [7]);
     }
 
     #[test]
     fn rust_project_lists_the_working_files() {
         let s = sample("rust-project");
-        let ws = Workspace::discover_in(s.0.clone()).unwrap();
+        let ws = Workspace::discover_in(&s.0).unwrap();
         let path = ws.rust_project_path();
         assert!(path.ends_with("data/rust-project.json"));
         ws.ensure_rust_project();
@@ -897,7 +888,7 @@ pub mod tests {
     #[test]
     fn scopes_resolve_in_order() {
         let s = sample("scopes");
-        let ws = Workspace::discover_in(s.0.clone()).unwrap();
+        let ws = Workspace::discover_in(&s.0).unwrap();
         let ok = |q: &str| ws.resolve_scope(q).unwrap();
         let err = |q: &str| ws.resolve_scope(q).unwrap_err().to_string();
         assert_eq!(ok(""), ALL);
@@ -942,7 +933,7 @@ pub mod tests {
         for n in 0..10 {
             s.problem(&format!("content/03_stack/1{n}_queue_{n}"), "Queue");
         }
-        let ws = Workspace::discover_in(s.0.clone()).unwrap();
+        let ws = Workspace::discover_in(&s.0).unwrap();
         let e = ws.resolve_scope("queue").unwrap_err().to_string();
         assert!(
             e.contains("matches 10 sections and problems:") && e.contains("queue_7 and 2 more"),
@@ -953,7 +944,7 @@ pub mod tests {
     #[test]
     fn scopes_nest() {
         let s = sample("nest");
-        let ws = Workspace::discover_in(s.0.clone()).unwrap();
+        let ws = Workspace::discover_in(&s.0).unwrap();
         assert_eq!(ws.scope_problems(ALL).len(), 4);
         assert_eq!(ws.scope_problems("stack"), [3]);
         assert_eq!(ws.scope_problems("two_sum"), [2]);

@@ -30,6 +30,10 @@ pub fn count(n: usize, total: usize) -> String {
 
 /// A test run's runtime, six columns wide whatever it is: `  4 ms`,
 /// `842 ms`, `1.25 s`, `12.3 s`.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "display only: exact up to 2^52 ms"
+)]
 pub fn runtime(ms: u64) -> String {
     let s = ms as f64 / 1000.0;
     if ms < 1_000 {
@@ -42,6 +46,10 @@ pub fn runtime(ms: u64) -> String {
 }
 
 /// Peak memory, six columns wide: `2.5 MB`, ` 41 MB`, `1.2 GB` (of 2^20 and 2^30 bytes).
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "display only: exact up to 4 PiB"
+)]
 pub fn memory(bytes: u64) -> String {
     let mb = bytes as f64 / f64::from(1 << 20);
     if mb < 9.95 {

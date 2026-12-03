@@ -134,6 +134,11 @@ fn palette() -> &'static Palette {
 /// `c` blended toward the flavour's text colour until it has `ratio` contrast
 /// on both the base and the mantle (popups). Mocha's colours mostly already
 /// do; Latte's yellow, peach, pink and overlays are too faint on white.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a blend of two 0..=255 channels stays in 0..=255"
+)]
 fn ink_on(f: &FlavorColors, c: catppuccin::Color, ratio: f64) -> Color {
     let rgb = |c: catppuccin::Color| [c.rgb.r, c.rgb.g, c.rgb.b].map(f64::from);
     let (from, to) = (rgb(c), rgb(f.text));
