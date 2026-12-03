@@ -354,8 +354,8 @@ fn draw_toasts(app: &App, frame: &mut Frame, area: Rect) {
     frame.render_widget(Paragraph::new(lines).block(block), rect);
 }
 
-/// `  -0:12 ★ new best` / `  +0:30 behind`, given the seconds ahead of the previous best, or `
-/// first time` without one.
+/// `  -0:12 ★ new best` / `  +0:30 behind`, given the seconds ahead of the previous best, or
+/// `  first time` without one.
 pub fn versus(ahead_by: Option<f64>) -> Vec<Span<'static>> {
     match ahead_by {
         Some(a) if a > 0.0 => vec![
