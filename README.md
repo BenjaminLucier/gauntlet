@@ -248,6 +248,7 @@ gauntlet run --clean [n]    # delete the saved code of finished run n, or of eve
 gauntlet stats [scope]      # straight to the stats
 gauntlet reset              # delete your working files, runs and every event
 gauntlet --version · --help # -V, -h; --help also says where your data is
+gauntlet <command> --help   # that command's arguments and options
 ```
 
 `--yes` (`-y`) skips confirmations. `check` and `readme` are maintainer
