@@ -1,11 +1,10 @@
-//! Running a problem: compile the attempt with `rustc --test`, run the binary
-//! (with a timeout, measuring its wall-clock time and peak memory) and parse
-//! libtest's output. Lint with `clippy-driver`.
+//! Running a problem: compile the attempt with `rustc --test`, run the binary (with a timeout,
+//! measuring its wall-clock time and peak memory) and parse libtest's output. Lint with
+//! `clippy-driver`.
 //!
-//! The tests run one at a time (`--test-threads=1`), so the measurements don't
-//! depend on the number of cores: the runtime is the sum of the tests', the
-//! peak memory the largest test's. And only one test binary runs at a time in
-//! the process, so a measurement of the reference solution
+//! The tests run one at a time (`--test-threads=1`), so the measurements don't depend on the number
+//! of cores: the runtime is the sum of the tests', the peak memory the largest test's. And only one
+//! test binary runs at a time in the process, so a measurement of the reference solution
 //! ([`crate::perf`]) never competes with one of your code.
 //!
 //! A working file is only your code. What's compiled is a copy in the build
@@ -13,12 +12,13 @@
 //! `--remap-path-prefix` makes diagnostics and panics name your file, and
 //! since your code comes first its line numbers are unchanged.
 //!
-//! One build at a time per [`Env`] user, and every child process is waited
-//! for before the call returns, killed first if it times out or is
-//! [cancelled](Cancel): Windows can't replace a program that's still running.
+//! One build at a time per [`Env`] user, and every child process is waited for before the call
+//! returns, killed first if it times out or is [cancelled](Cancel): Windows can't replace a program
+//! that's still running.
 
 use std::collections::VecDeque;
 use std::ffi::OsString;
+use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -42,8 +42,7 @@ pub const SENTINEL: &str = "todo!()";
 /// What a test that hits [`SENTINEL`] panics with.
 const TODO_PANIC: &str = "not yet implemented";
 
-/// How template and solution end, so they compile where they are; stripped
-/// to make a working file.
+/// How template and solution end, so they compile where they are; stripped to make a working file.
 const TESTS_MOD: [&str; 3] = ["#[cfg(test)]", "#[path = \"tests.rs\"]", "mod tests;"];
 
 /// Where a run happens.
@@ -56,9 +55,9 @@ pub struct Env {
     pub cancel: Cancel,
 }
 
-/// Shared by the runs it's given to: once cancelled, a running compiler or
-/// test binary is killed and waited for, and the run returns an
-/// [`io::ErrorKind::Interrupted`] error. So is any run started after.
+/// Shared by the runs it's given to: once cancelled, a running compiler or test binary is killed
+/// and waited for, and the run returns an [`io::ErrorKind::Interrupted`] error. So is any run
+/// started after.
 #[derive(Clone, Debug, Default)]
 pub struct Cancel(Arc<AtomicBool>);
 
@@ -72,8 +71,8 @@ impl Cancel {
     }
 }
 
-/// Code to compile: `source`, which is (or will be) the contents of `file`,
-/// with the problem's `tests` attached.
+/// Code to compile: `source`, which is (or will be) the contents of `file`, with the problem's
+/// `tests` attached.
 pub struct Code<'a> {
     /// Named in diagnostics and panics.
     pub file: &'a Path,
@@ -110,8 +109,8 @@ pub struct RunResult {
     pub outcome: Outcome,
     /// Wall-clock time of the test process (not compilation).
     pub runtime: Duration,
-    /// Its peak memory (resident set, or working set on Windows) in bytes,
-    /// where the platform reports it.
+    /// Its peak memory (resident set, or working set on Windows) in bytes, where the platform
+    /// reports it.
     pub peak_memory: Option<u64>,
     pub passed: u32,
     pub failed: u32,
@@ -139,8 +138,8 @@ fn artifact(name: &str) -> String {
     name.replace('/', "__")
 }
 
-/// The test binary for artifact `name`: `.exe` on Windows. Built, run and
-/// replaced under this one name.
+/// The test binary for artifact `name`: `.exe` on Windows. Built, run and replaced under this one
+/// name.
 fn binary(build_dir: &Path, name: &str) -> PathBuf {
     build_dir.join(format!(
         "{}{}",
@@ -161,8 +160,8 @@ fn crate_name(name: &str) -> String {
 }
 
 impl Env {
-    /// Write `code`, tests attached, to the build dir as `<name>.rs`; and the
-    /// `--remap-path-prefix` argument that makes the compiler call it `code.file`.
+    /// Write `code`, tests attached, to the build dir as `<name>.rs`; and the `--remap-path-prefix`
+    /// argument that makes the compiler call it `code.file`.
     fn generate(&self, name: &str, code: &Code) -> io::Result<(PathBuf, OsString)> {
         fs::create_dir_all(&self.build_dir)?;
         let generated = self.build_dir.join(format!("{}.rs", artifact(name)));
@@ -173,8 +172,8 @@ impl Env {
         Ok((generated, remap))
     }
 
-    /// Compile `code` as a test crate (overflow checks on, like `cargo test`)
-    /// and run it. `name` is a unique artifact name, e.g. `three_sum-solution`.
+    /// Compile `code` as a test crate (overflow checks on, like `cargo test`) and run it. `name` is
+    /// a unique artifact name, e.g. `three_sum-solution`.
     pub fn run_tests(&self, name: &str, code: &Code, color: bool) -> io::Result<RunResult> {
         match self.compile(name, code, color)? {
             Ok(bin) => self.test(&bin, color),
@@ -182,8 +181,8 @@ impl Env {
         }
     }
 
-    /// Compile `code` once and run its tests `times` times: the results of
-    /// every run, or of the first that didn't pass, or the compile error.
+    /// Compile `code` once and run its tests `times` times: the results of every run, or of the
+    /// first that didn't pass, or the compile error.
     pub fn run_tests_repeatedly(
         &self,
         name: &str,
@@ -236,17 +235,18 @@ impl Env {
         }
     }
 
-    /// Run the test binary `bin`, one test at a time, once no other test
-    /// binary is running.
+    /// Run the test binary `bin`, one test at a time, once no other test binary is running.
     fn test(&self, bin: &Path, color: bool) -> io::Result<RunResult> {
         static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
         let mut cmd = Command::new(bin);
         cmd.args(["--color", color_flag(color), "--test-threads=1"]);
         let ran = {
-            let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-            // A program's first run after it's linked can take 100 ms longer
-            // while macOS (or a virus scanner) checks it: listing the tests
-            // takes that, so it doesn't count toward the runtime.
+            let _turn = ONE_AT_A_TIME
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            // A program's first run after it's linked can take 100 ms longer while macOS (or a
+            // virus scanner) checks it: listing the tests takes that, so it doesn't count toward
+            // the runtime.
             run(
                 Command::new(bin).arg("--list"),
                 Some(self.timeout),
@@ -270,9 +270,9 @@ impl Env {
         })
     }
 
-    /// Run clippy over `code` (including its tests). With `deny`, any warning
-    /// fails. A clippy that isn't installed is an [`io::ErrorKind::NotFound`]
-    /// error saying how to install it ([`toolchain::CLIPPY_MISSING`]).
+    /// Run clippy over `code` (including its tests). With `deny`, any warning fails. A clippy that
+    /// isn't installed is an [`io::ErrorKind::NotFound`] error saying how to install it
+    /// ([`toolchain::CLIPPY_MISSING`]).
     pub fn lint(&self, name: &str, code: &Code, deny: bool, color: bool) -> io::Result<Lint> {
         let (generated, remap) = self.generate(name, code)?;
         let mut cmd = Command::new("clippy-driver");
@@ -310,12 +310,11 @@ impl Env {
     }
 }
 
-/// What a finished test run amounts to. Passing takes at least one passed
-/// test and none failed: a binary that exits early (`std::process::exit(0)`)
-/// passes nothing. Not started means nothing passed and every failure was a
-/// `todo!()`; otherwise the real failures are shown, under a count of the
-/// tests still hitting `todo!()`. Output that was `cut` (see [`Capped`]) is
-/// shown as it is: a failure's report may have lost its heading.
+/// What a finished test run amounts to. Passing takes at least one passed test and none failed: a
+/// binary that exits early (`std::process::exit(0)`) passes nothing. Not started means nothing
+/// passed and every failure was a `todo!()`; otherwise the real failures are shown, under a count
+/// of the tests still hitting `todo!()`. Output that was `cut` (see [`Capped`]) is shown as it is:
+/// a failure's report may have lost its heading.
 fn verdict(success: bool, output: String, cut: bool, passed: u32, failed: u32) -> Outcome {
     if success && passed > 0 && failed == 0 {
         return Outcome::Passed(output);
@@ -400,8 +399,8 @@ fn failures(output: &str) -> Vec<Failure> {
     found
 }
 
-/// Compiler output, with a note when the cause is something only gauntlet
-/// can explain, or a missing linker.
+/// Compiler output, with a note when the cause is something only gauntlet can explain, or a missing
+/// linker.
 fn explain_compile_error(mut stderr: String) -> String {
     if stderr.contains("E0428") && stderr.contains("`tests`") {
         stderr.push_str(
@@ -410,7 +409,7 @@ fn explain_compile_error(mut stderr: String) -> String {
         );
     }
     if let Some(hint) = toolchain::linker_hint(&stderr, std::env::consts::OS) {
-        stderr.push_str(&format!("\n{hint}\n"));
+        let _ = write!(stderr, "\n{hint}\n");
     }
     stderr
 }
@@ -437,8 +436,8 @@ pub fn display_solution(src: &str) -> String {
     }
 }
 
-/// A template or solution without the test module it ends with, if it
-/// does: the code a working file holds.
+/// A template or solution without the test module it ends with, if it does: the code a working file
+/// holds.
 pub fn without_tests_mod(src: &str) -> String {
     let lines: Vec<&str> = src.trim_end().lines().collect();
     let n = lines.len();
@@ -458,22 +457,23 @@ pub fn without_tests_mod(src: &str) -> String {
     code
 }
 
-/// `source` with `tests` attached as its test module: what's compiled.
-/// Nothing is added before or within `source`, so its line numbers hold.
+/// `source` with `tests` attached as its test module: what's compiled. Nothing is added before or
+/// within `source`, so its line numbers hold.
 pub fn attach_tests(source: &str, tests: &Path) -> String {
     let mut text = source.to_string();
     if !text.is_empty() && !text.ends_with('\n') {
         text.push('\n');
     }
     let tests = string_literal(&tests.to_string_lossy());
-    text.push_str(&format!(
+    let _ = write!(
+        text,
         "\n// Added by gauntlet: the problem's tests.\n#[cfg(test)]\n#[path = {tests}]\nmod tests;\n"
-    ));
+    );
     text
 }
 
-/// `s` as a Rust string literal. Windows paths are full of backslashes,
-/// which are escapes in a literal: `C:\Users\…` has to be written `"C:\\Users\\…"`.
+/// `s` as a Rust string literal. Windows paths are full of backslashes, which are escapes in a
+/// literal: `C:\Users\…` has to be written `"C:\\Users\\…"`.
 fn string_literal(s: &str) -> String {
     let mut lit = String::with_capacity(s.len() + 2);
     lit.push('"');
@@ -484,7 +484,9 @@ fn string_literal(s: &str) -> String {
             '\n' => lit.push_str("\\n"),
             '\r' => lit.push_str("\\r"),
             '\t' => lit.push_str("\\t"),
-            c if c.is_control() => lit.push_str(&format!("\\u{{{:x}}}", u32::from(c))),
+            c if c.is_control() => {
+                let _ = write!(lit, "\\u{{{:x}}}", u32::from(c));
+            }
             c => lit.push(c),
         }
     }
@@ -492,8 +494,7 @@ fn string_literal(s: &str) -> String {
     lit
 }
 
-/// `rustc --print sysroot`, asked once per process. `None` (and logged) if
-/// that fails.
+/// `rustc --print sysroot`, asked once per process. `None` (and logged) if that fails.
 fn sysroot() -> Option<&'static str> {
     static SYSROOT: OnceLock<Option<String>> = OnceLock::new();
     SYSROOT
@@ -517,15 +518,14 @@ fn sysroot() -> Option<&'static str> {
         .as_deref()
 }
 
-/// The contents of a `rust-project.json` that makes each of `files` (paths
-/// relative to `data`, where the json goes) a standalone test crate. Written
-/// with `/` on every platform: rust-analyzer reads it as well on Windows.
+/// The contents of a `rust-project.json` that makes each of `files` (paths relative to `data`,
+/// where the json goes) a standalone test crate. Written with `/` on every platform: rust-analyzer
+/// reads it as well on Windows.
 ///
-/// It also gives rust-analyzer a `flycheck` runnable: without one it runs no
-/// check on save for a project that isn't Cargo's. That runs `clippy-driver`
-/// as [`Env::lint`] does, on the saved file's crate (its `{label}`, which is
-/// its path), so the editor shows the warnings a review would. Its output
-/// goes in `build`.
+/// It also gives rust-analyzer a `flycheck` runnable: without one it runs no check on save for a
+/// project that isn't Cargo's. That runs `clippy-driver` as [`Env::lint`] does, on the saved file's
+/// crate (its `{label}`, which is its path), so the editor shows the warnings a review would. Its
+/// output goes in `build`.
 pub fn rust_project_json(files: &[PathBuf], data: &Path, build: &Path) -> String {
     let crates: Vec<serde_json::Value> = files
         .iter()
@@ -558,9 +558,9 @@ pub fn rust_project_json(files: &[PathBuf], data: &Path, build: &Path) -> String
     let mut json = serde_json::json!({ "crates": crates, "runnables": [flycheck] });
     if let Some(sysroot) = sysroot() {
         json["sysroot"] = sysroot.into();
-        // rust-analyzer needs the std sources spelled out: given only
-        // `sysroot` it loads no std, so `todo!`, `Option` and the rest go
-        // unresolved and completion is empty. They come with rust-src.
+        // rust-analyzer needs the std sources spelled out: given only `sysroot` it loads no std, so
+        // `todo!`, `Option` and the rest go unresolved and completion is empty. They come with
+        // rust-src.
         let src = Path::new(sysroot)
             .join("lib")
             .join("rustlib")
@@ -620,14 +620,13 @@ fn cancelled() -> io::Error {
 /// How often a running child is checked on.
 const POLL: Duration = Duration::from_millis(2);
 
-/// How long to keep reading a child's output after it has exited. It's
-/// normally all there at once; this is for a program that left a process of
-/// its own running with the pipes open, which would otherwise hang the read.
+/// How long to keep reading a child's output after it has exited. It's normally all there at once;
+/// this is for a program that left a process of its own running with the pipes open, which would
+/// otherwise hang the read.
 const DRAIN_GRACE: Duration = Duration::from_millis(500);
 
-/// Spawn `cmd` with stdout and stderr captured and wait for it, killing it
-/// after `timeout` or once `cancel` is cancelled. Either way it has exited,
-/// and been reaped, when this returns.
+/// Spawn `cmd` with stdout and stderr captured and wait for it, killing it after `timeout` or once
+/// `cancel` is cancelled. Either way it has exited, and been reaped, when this returns.
 fn run(cmd: &mut Command, timeout: Option<Duration>, cancel: &Cancel) -> io::Result<Ran> {
     if cancel.is_cancelled() {
         return Err(cancelled());
@@ -655,8 +654,8 @@ fn run(cmd: &mut Command, timeout: Option<Duration>, cancel: &Cancel) -> io::Res
     })
 }
 
-/// Wait for `child` to exit, killing it after `timeout` or once `cancel` is
-/// cancelled. If it exits on its own, its peak memory too where known.
+/// Wait for `child` to exit, killing it after `timeout` or once `cancel` is cancelled. If it exits
+/// on its own, its peak memory too where known.
 fn wait(
     child: &mut Child,
     timeout: Option<Duration>,
@@ -685,10 +684,14 @@ fn wait(
     }
 }
 
-/// If `child` has exited: whether it succeeded, and its peak resident set
-/// from `wait4`, which reaps it. `child` must not be waited for or killed
-/// after that: std doesn't know it's gone, and its pid may be reused.
+/// If `child` has exited: whether it succeeded, and its peak resident set from `wait4`, which reaps
+/// it. `child` must not be waited for or killed after that: std doesn't know it's gone, and its pid
+/// may be reused.
 #[cfg(unix)]
+#[expect(
+    unsafe_code,
+    reason = "wait4 reaps the child and reports its peak memory in one call"
+)]
 fn try_reap(child: &mut Child) -> io::Result<Option<(bool, Option<u64>)>> {
     use std::os::unix::process::ExitStatusExt;
     let pid = libc::pid_t::try_from(child.id()).map_err(io::Error::other)?;
@@ -696,7 +699,7 @@ fn try_reap(child: &mut Child) -> io::Result<Option<(bool, Option<u64>)>> {
     // SAFETY: `rusage` is plain integers, for which zero is a valid value.
     let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
     // SAFETY: `pid` is our unreaped child; `status` and `usage` are valid for writes.
-    match unsafe { libc::wait4(pid, &mut status, libc::WNOHANG, &mut usage) } {
+    match unsafe { libc::wait4(pid, &raw mut status, libc::WNOHANG, &raw mut usage) } {
         0 => Ok(None),
         -1 => match io::Error::last_os_error() {
             e if e.kind() == io::ErrorKind::Interrupted => Ok(None),
@@ -721,9 +724,13 @@ fn try_reap(child: &mut Child) -> io::Result<Option<(bool, Option<u64>)>> {
     }
 }
 
-/// If `child` has exited: whether it succeeded, and its peak working set,
-/// read while its handle is still open.
+/// If `child` has exited: whether it succeeded, and its peak working set, read while its handle is
+/// still open.
 #[cfg(windows)]
+#[expect(
+    unsafe_code,
+    reason = "the peak working set is only available through Win32"
+)]
 fn try_reap(child: &mut Child) -> io::Result<Option<(bool, Option<u64>)>> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::System::ProcessStatus::{
@@ -738,7 +745,8 @@ fn try_reap(child: &mut Child) -> io::Result<Option<(bool, Option<u64>)>> {
     let mut counters: PROCESS_MEMORY_COUNTERS = unsafe { std::mem::zeroed() };
     counters.cb = size;
     // SAFETY: the handle is the child's, open until `child` is dropped; `counters` is `size` bytes.
-    let ok = unsafe { K32GetProcessMemoryInfo(child.as_raw_handle(), &mut counters, size) } != 0;
+    let ok =
+        unsafe { K32GetProcessMemoryInfo(child.as_raw_handle(), &raw mut counters, size) } != 0;
     Ok(Some((
         status.success(),
         ok.then_some(counters.PeakWorkingSetSize as u64)
@@ -751,17 +759,16 @@ fn try_reap(child: &mut Child) -> io::Result<Option<(bool, Option<u64>)>> {
     Ok(child.try_wait()?.map(|status| (status.success(), None)))
 }
 
-/// Kill `child` (`TerminateProcess` on Windows, `SIGKILL` elsewhere) and wait
-/// for it to exit. Killing fails only if it has exited already, and waiting
-/// reaps it all the same.
+/// Kill `child` (`TerminateProcess` on Windows, `SIGKILL` elsewhere) and wait for it to exit.
+/// Killing fails only if it has exited already, and waiting reaps it all the same.
 fn kill(child: &mut Child) {
     let _ = child.kill();
     let _ = child.wait();
 }
 
-/// How much of each output stream is kept: its start, and its end, where
-/// libtest puts the failures and the summary. The middle of anything longer
-/// is read and dropped, so a program printing in a loop can't fill memory.
+/// How much of each output stream is kept: its start, and its end, where libtest puts the failures
+/// and the summary. The middle of anything longer is read and dropped, so a program printing in a
+/// loop can't fill memory.
 const KEEP_HEAD: usize = 64 * 1024;
 const KEEP_TAIL: usize = 256 * 1024;
 
@@ -783,8 +790,8 @@ impl Capped {
         self.omitted += over as u64;
     }
 
-    /// The text, and whether anything was dropped: then a marker stands in
-    /// for the middle, cut at line breaks where there are any.
+    /// The text, and whether anything was dropped: then a marker stands in for the middle, cut at
+    /// line breaks where there are any.
     fn into_text(mut self) -> (String, bool) {
         let (mut head, mut tail) = (&self.head[..], &*self.tail.make_contiguous());
         if self.omitted == 0 {
@@ -832,7 +839,7 @@ impl Drain {
                     Ok(0) => break,
                     Ok(n) => shared
                         .lock()
-                        .unwrap_or_else(|e| e.into_inner())
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
                         .push(&chunk[..n]),
                     Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
                     Err(_) => break,
@@ -843,20 +850,25 @@ impl Drain {
         Drain { buf, done }
     }
 
-    /// What was read (see [`Capped::into_text`]): to the end, unless the pipe
-    /// is still open at `deadline` (the thread is then left to finish on its own).
+    /// What was read (see [`Capped::into_text`]): to the end, unless the pipe is still open at
+    /// `deadline` (the thread is then left to finish on its own).
     fn finish(self, deadline: Instant) -> (String, bool) {
         let _ = self
             .done
             .recv_timeout(deadline.saturating_duration_since(Instant::now()));
-        std::mem::take(&mut *self.buf.lock().unwrap_or_else(|e| e.into_inner())).into_text()
+        std::mem::take(
+            &mut *self
+                .buf
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
+        .into_text()
     }
 }
 
-/// Delete the previous build at `path`, if any, so the compiler can write
-/// the new one. Windows refuses while that program is running or open, and
-/// even one just killed and waited for can be held a moment longer (by the
-/// system, or a virus scanner), so this retries for two seconds.
+/// Delete the previous build at `path`, if any, so the compiler can write the new one. Windows
+/// refuses while that program is running or open, and even one just killed and waited for can be
+/// held a moment longer (by the system, or a virus scanner), so this retries for two seconds.
 fn remove_stale(path: &Path) -> io::Result<()> {
     let mut tries = 0;
     loop {
@@ -880,9 +892,8 @@ fn remove_stale(path: &Path) -> io::Result<()> {
     }
 }
 
-/// Read a working file. An editor on Windows can have it open exclusively
-/// for a moment while it saves (a sharing violation), so that is retried
-/// briefly.
+/// Read a working file. An editor on Windows can have it open exclusively for a moment while it
+/// saves (a sharing violation), so that is retried briefly.
 pub fn read_source(path: &Path) -> io::Result<String> {
     let mut tries = 0;
     loop {
@@ -896,16 +907,16 @@ pub fn read_source(path: &Path) -> io::Result<String> {
     }
 }
 
-/// `ERROR_SHARING_VIOLATION` or `ERROR_LOCK_VIOLATION`: another program has
-/// the file open in a way that keeps us out, for now.
+/// `ERROR_SHARING_VIOLATION` or `ERROR_LOCK_VIOLATION`: another program has the file open in a way
+/// that keeps us out, for now.
 fn busy(e: &io::Error) -> bool {
     cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33))
 }
 
 /// The output of a run that was killed, with an explanation appended.
 fn timeout_message(output: &str, timeout: Duration) -> String {
-    // A stack overflow can hang the test process rather than abort it, so
-    // runaway recursion shows up here too.
+    // A stack overflow can hang the test process rather than abort it, so runaway recursion shows
+    // up here too.
     format!(
         "{output}\nThe tests didn't finish in {}s: an infinite loop, a slower complexity than\n\
          the target, or deep recursion (a stack overflow can hang instead of crashing).\n",
@@ -930,18 +941,19 @@ mod tests {
     fn libtest(passed: u32, failures: &[(&str, &str)]) -> String {
         let mut out = format!("running {} tests\n", passed as usize + failures.len());
         for (name, _) in failures {
-            out.push_str(&format!("test tests::{name} ... FAILED\n"));
+            let _ = writeln!(out, "test tests::{name} ... FAILED");
         }
         out.push_str("\nfailures:\n\n");
         for (name, msg) in failures {
-            out.push_str(&format!("---- tests::{name} stdout ----\n\n"));
-            out.push_str(&format!(
+            let _ = write!(out, "---- tests::{name} stdout ----\n\n");
+            let _ = write!(
+                out,
                 "thread 'tests::{name}' panicked at x.rs:3:5:\n{msg}\n\n"
-            ));
+            );
         }
         out.push_str("\nfailures:\n");
         for (name, _) in failures {
-            out.push_str(&format!("    tests::{name}\n"));
+            let _ = writeln!(out, "    tests::{name}");
         }
         out + &format!(
             "\ntest result: FAILED. {passed} passed; {} failed; 0 ignored;\n",
@@ -1307,8 +1319,8 @@ mod tests {
             assert_eq!(json["crates"][0]["root_module"], "a\\b.rs");
         }
         assert_eq!(json["crates"][0]["edition"], EDITION);
-        // Each crate is labelled with its path, which the flycheck runnable
-        // hands to clippy-driver from the data directory.
+        // Each crate is labelled with its path, which the flycheck runnable hands to clippy-driver
+        // from the data directory.
         assert_eq!(
             json["crates"][1]["build"]["label"],
             "runs/3/we\"ird ' päth.rs"

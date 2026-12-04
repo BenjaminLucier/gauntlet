@@ -15,21 +15,22 @@ pub fn clock(d: Duration) -> String {
     }
 }
 
-/// A run's clock, always with hours so it keeps its width past the first:
-/// `0:04:12`, `1:03:07`.
+/// A run's clock, always with hours so it keeps its width past the first: `0:04:12`, `1:03:07`.
 pub fn hms(d: Duration) -> String {
     let s = d.as_secs();
     format!("{}:{:02}:{:02}", s / 3600, s % 3600 / 60, s % 60)
 }
 
-/// `n/total` with `n` padded to the width of `total`, so it keeps its width
-/// as `n` grows: ` 9/128`.
+/// `n/total` with `n` padded to the width of `total`, so it keeps its width as `n` grows: ` 9/128`.
 pub fn count(n: usize, total: usize) -> String {
     format!("{n:>w$}/{total}", w = total.to_string().len())
 }
 
-/// A test run's runtime, six columns wide whatever it is: `  4 ms`,
-/// `842 ms`, `1.25 s`, `12.3 s`.
+/// A test run's runtime, six columns wide whatever it is: `  4 ms`, `842 ms`, `1.25 s`, `12.3 s`.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "display only: exact up to 2^52 ms"
+)]
 pub fn runtime(ms: u64) -> String {
     let s = ms as f64 / 1000.0;
     if ms < 1_000 {
@@ -42,6 +43,10 @@ pub fn runtime(ms: u64) -> String {
 }
 
 /// Peak memory, six columns wide: `2.5 MB`, ` 41 MB`, `1.2 GB` (of 2^20 and 2^30 bytes).
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "display only: exact up to 4 PiB"
+)]
 pub fn memory(bytes: u64) -> String {
     let mb = bytes as f64 / f64::from(1 << 20);
     if mb < 9.95 {

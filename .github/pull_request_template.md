@@ -7,7 +7,7 @@
 ## Checklist
 
 - [ ] Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:` ...)
-- [ ] `cargo fmt`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass
+- [ ] `cargo fmt`, `cargo clippy --all-targets -- -D warnings` and `cargo nextest run` pass
 - [ ] The README is updated if behaviour, keys or commands changed
 
 For changes under `content/`:

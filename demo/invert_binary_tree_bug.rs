@@ -1,5 +1,5 @@
-// Invert Binary Tree — press i in the gauntlet for the statement, t for the tests.
-// Replace each `todo!()`. The gauntlet re-runs the tests every time you save.
+// Invert Binary Tree — press i in the gauntlet for the statement, t for the tests. Replace each
+// `todo!()`. The gauntlet re-runs the tests every time you save.
 
 use std::mem;
 

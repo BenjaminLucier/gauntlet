@@ -17,18 +17,16 @@
 //!
 //! Where content and the data directory are is up to [`crate::dirs`].
 //!
-//! Template and solution end with `#[cfg(test)] #[path = "tests.rs"] mod
-//! tests;`, so they compile, tests and all, where they are. Working files
-//! don't have it: they're only your code, and the runner attaches the tests
-//! when it compiles them (see [`runner::attach_tests`]).
+//! Template and solution end with `#[cfg(test)] #[path = "tests.rs"] mod tests;`, so they compile,
+//! tests and all, where they are. Working files don't have it: they're only your code, and the
+//! runner attaches the tests when it compiles them (see [`runner::attach_tests`]).
 //!
-//! Numeric prefixes (`NN_`) only set the order. A section's or problem's id
-//! is its directory name with the prefix stripped (`two_pointers`,
-//! `three_sum`), so reordering, or moving a problem between sections, keeps
-//! its history. Section and problem slugs share one namespace.
+//! Numeric prefixes (`NN_`) only set the order. A section's or problem's id is its directory name
+//! with the prefix stripped (`two_pointers`, `three_sum`), so reordering, or moving a problem
+//! between sections, keeps its history. Section and problem slugs share one namespace.
 //!
-//! Scopes are named canonically: `all`, a section (`trees`) or a problem
-//! (`three_sum`). `all` ⊇ section ⊇ problem.
+//! Scopes are named canonically: `all`, a section (`trees`) or a problem (`three_sum`). `all` ⊇
+//! section ⊇ problem.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -155,8 +153,8 @@ pub struct Section {
     pub dir: PathBuf,
     pub title: String,
     pub description: String,
-    /// Many small API exercises in one file: no complexity target. Otherwise
-    /// data structures and algorithms, where `check` requires one.
+    /// Many small API exercises in one file: no complexity target. Otherwise data structures and
+    /// algorithms, where `check` requires one.
     pub drill: bool,
 }
 
@@ -182,6 +180,17 @@ pub struct Problem {
 }
 
 impl Problem {
+    /// Whether the file at `path` is exactly a fresh template, but for line endings: an editor on
+    /// Windows may save it with CRLF.
+    pub fn is_pristine(&self, path: &Path) -> bool {
+        match (fs::read_to_string(path), self.template_code()) {
+            (Ok(current), Ok(fresh)) => {
+                current.replace("\r\n", "\n") == fresh.replace("\r\n", "\n")
+            }
+            _ => false,
+        }
+    }
+
     pub fn readme(&self) -> PathBuf {
         self.dir.join("README.md")
     }
@@ -259,8 +268,8 @@ fn read_toml<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
     .with_context(|| format!("parsing {}", path.display()))
 }
 
-/// `to` relative to the directory `from`, e.g. `content/x/README.md` (for
-/// the README's links). Falls back to `to` itself if they share no root.
+/// `to` relative to the directory `from`, e.g. `content/x/README.md` (for the README's links).
+/// Falls back to `to` itself if they share no root.
 pub fn relative_path(from: &Path, to: &Path) -> PathBuf {
     let from: Vec<Component> = from.components().collect();
     let to_c: Vec<Component> = to.components().collect();
@@ -310,8 +319,8 @@ impl Workspace {
 
     /// A workspace with everything under `root` (see [`Roots::at`]).
     #[cfg(test)]
-    pub fn discover_in(root: PathBuf) -> Result<Workspace> {
-        Self::discover_roots(Roots::at(&root))
+    pub fn discover_in(root: &Path) -> Result<Workspace> {
+        Self::discover_roots(Roots::at(root))
     }
 
     pub fn discover_roots(roots: Roots) -> Result<Workspace> {
@@ -456,10 +465,9 @@ impl Workspace {
         sections.chain(self.problems.iter().map(|p| p.id.as_str()))
     }
 
-    /// The canonical name of a scope the player typed: `all` (also for an
-    /// empty query), else a section or problem slug that equals it, else the
-    /// one section or problem slug containing it (`pointers`).
-    /// Ambiguous and unknown queries are errors that say what's close.
+    /// The canonical name of a scope the player typed: `all` (also for an empty query), else a
+    /// section or problem slug that equals it, else the one section or problem slug containing it
+    /// (`pointers`). Ambiguous and unknown queries are errors that say what's close.
     pub fn resolve_scope(&self, query: &str) -> Result<String> {
         let q = query.trim().to_lowercase().replace(['-', ' '], "_");
         if q.is_empty() || q == ALL {
@@ -477,7 +485,7 @@ impl Workspace {
                     .map(|s| (edit_distance(&q, s), s))
                     .filter(|&(d, _)| d <= q.len() / 3 + 1)
                     .collect();
-                close.sort();
+                close.sort_unstable();
                 let close: Vec<&str> = close.into_iter().take(3).map(|(_, s)| s).collect();
                 if close.is_empty() {
                     return Err(user(format!("no section or problem matches {query:?}")));
@@ -507,9 +515,8 @@ impl Workspace {
         scope == ALL || scope == p.id || scope == self.section_of(p).slug
     }
 
-    /// Whether canonical scope `outer` includes scope `inner`: `all` ⊇
-    /// section ⊇ problem, and every scope includes itself. Scopes no longer in
-    /// content include only themselves.
+    /// Whether canonical scope `outer` includes scope `inner`: `all` ⊇ section ⊇ problem, and every
+    /// scope includes itself. Scopes no longer in content include only themselves.
     pub fn scope_contains(&self, outer: &str, inner: &str) -> bool {
         outer == ALL
             || outer == inner
@@ -531,16 +538,14 @@ impl Workspace {
         Ok(self.scope_problems(&self.resolve_scope(query)?))
     }
 
-    /// Every scope that can have a PB, in content order: `all`, then each
-    /// section.
+    /// Every scope that can have a PB, in content order: `all`, then each section.
     pub fn scopes(&self) -> Vec<String> {
         std::iter::once(ALL.to_string())
             .chain(self.sections.iter().map(|s| s.slug.clone()))
             .collect()
     }
 
-    /// Human name of a canonical scope: `Everything`, a section's title, or a
-    /// problem's title.
+    /// Human name of a canonical scope: `Everything`, a section's title, or a problem's title.
     pub fn scope_title(&self, scope: &str) -> String {
         if scope == ALL {
             return "Everything".into();
@@ -561,19 +566,8 @@ impl Workspace {
             .map_or_else(|| scope.to_string(), Clone::clone)
     }
 
-    /// Whether the file at `path` is exactly a fresh template, but for line
-    /// endings: an editor on Windows may save it with CRLF.
-    pub fn is_pristine(&self, p: &Problem, path: &Path) -> bool {
-        match (fs::read_to_string(path), p.template_code()) {
-            (Ok(current), Ok(fresh)) => {
-                current.replace("\r\n", "\n") == fresh.replace("\r\n", "\n")
-            }
-            _ => false,
-        }
-    }
-
-    /// (Over)write `path` with a fresh template. Nothing is archived. A new
-    /// file is added to `rust-project.json`.
+    /// (Over)write `path` with a fresh template. Nothing is archived. A new file is added to
+    /// `rust-project.json`.
     pub fn write_fresh(&self, p: &Problem, path: &Path) -> io::Result<()> {
         let text = p.template_code()?;
         if let Some(dir) = path.parent() {
@@ -608,8 +602,8 @@ impl Workspace {
         runs
     }
 
-    /// `<data>/rust-project.json`: an editor opened on the data directory
-    /// finds it, and rust-analyzer then understands the standalone working files.
+    /// `<data>/rust-project.json`: an editor opened on the data directory finds it, and
+    /// rust-analyzer then understands the standalone working files.
     pub fn rust_project_path(&self) -> PathBuf {
         self.data_dir().join(dirs::RUST_PROJECT)
     }
@@ -630,14 +624,14 @@ impl Workspace {
         files
     }
 
-    /// (Re)write `rust-project.json` listing every working file. Failing is
-    /// only logged: it's a convenience for the editor.
+    /// (Re)write `rust-project.json` listing every working file. Failing is only logged: it's a
+    /// convenience for the editor.
     pub fn write_rust_project(&self) {
         self.put_rust_project(&self.working_files(), false);
     }
 
-    /// At startup: write `rust-project.json` if there are working files and
-    /// it is missing or stale (an older gauntlet wrote it, or the toolchain moved).
+    /// At startup: write `rust-project.json` if there are working files and it is missing or stale
+    /// (an older gauntlet wrote it, or the toolchain moved).
     pub fn ensure_rust_project(&self) {
         let files = self.working_files();
         if !files.is_empty() {
@@ -645,9 +639,9 @@ impl Workspace {
         }
     }
 
-    /// Write `rust-project.json` for `files`, unless `if_changed` and it's
-    /// already that. The build directory is made too: the editor's clippy
-    /// writes its output there, and fails if it's missing.
+    /// Write `rust-project.json` for `files`, unless `if_changed` and it's already that. The build
+    /// directory is made too: the editor's clippy writes its output there, and fails if it's
+    /// missing.
     fn put_rust_project(&self, files: &[PathBuf], if_changed: bool) {
         let path = self.rust_project_path();
         if let Err(e) = fs::create_dir_all(&self.roots.build) {
@@ -702,8 +696,8 @@ pub mod tests {
         }
     }
 
-    /// Three sections: `drills` = [option] (a drill section), `arrays` =
-    /// [dup, two_sum] and `stack` = [min_stack].
+    /// Three sections: `drills` = [option] (a drill section), `arrays` = [dup, `two_sum`] and
+    /// `stack` = [`min_stack`].
     pub fn sample(name: &str) -> Scratch {
         let s = Scratch::new(name);
         s.write("content/02_arrays/section.toml", "title = \"Arrays\"\n");
@@ -750,7 +744,7 @@ pub mod tests {
     #[test]
     fn discovers_sections_and_problems_in_order() {
         let s = sample("order");
-        let ws = Workspace::discover_in(s.0.clone()).unwrap();
+        let ws = Workspace::discover_in(&s.0).unwrap();
         let ids: Vec<&str> = ws.problems.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, ["option", "dup", "two_sum", "min_stack"]);
         let sections: Vec<(&str, bool)> = ws
@@ -776,17 +770,14 @@ pub mod tests {
         let s = sample("partial");
         // Still being written: no problem.toml yet.
         s.write("content/01_drills/02_wip/README.md", "## Description\n");
-        let ws = Workspace::discover_in(s.0.clone()).unwrap();
+        let ws = Workspace::discover_in(&s.0).unwrap();
         assert_eq!(ws.problems.len(), 4);
         // Not a section: no section.toml.
         s.write("content/notes/README.md", "scratch\n");
-        assert_eq!(
-            Workspace::discover_in(s.0.clone()).unwrap().problems.len(),
-            4
-        );
+        assert_eq!(Workspace::discover_in(&s.0).unwrap().problems.len(), 4);
 
         s.write("content/01_drills/03_bad/problem.toml", "title = ");
-        let err = format!("{:?}", Workspace::discover_in(s.0.clone()).err().unwrap());
+        let err = format!("{:?}", Workspace::discover_in(&s.0).err().unwrap());
         // Paths are shown with the platform's separator.
         let sep = std::path::MAIN_SEPARATOR;
         assert!(err.contains(&format!("03_bad{sep}problem.toml")), "{err}");
@@ -801,10 +792,7 @@ pub mod tests {
             } else {
                 s.problem(rel, "Again");
             }
-            format!(
-                "{:?}",
-                Workspace::discover_in(s.0.clone()).err().expect("a clash")
-            )
+            format!("{:?}", Workspace::discover_in(&s.0).err().expect("a clash"))
         };
         let sep = std::path::MAIN_SEPARATOR;
         // Problem and problem, in different sections.
@@ -827,7 +815,7 @@ pub mod tests {
     #[test]
     fn working_files_are_the_template_without_its_tests() {
         let s = sample("attempt");
-        let ws = Workspace::discover_in(s.0.clone()).unwrap();
+        let ws = Workspace::discover_in(&s.0).unwrap();
         let p = &ws.problems[2];
         let attempt = ws.attempt(p);
         ws.ensure_fresh(p, &attempt).unwrap();
@@ -836,14 +824,11 @@ pub mod tests {
             fs::read_to_string(&attempt).unwrap(),
             "// Two Sum\npub fn f() {}\n"
         );
-        assert!(ws.is_pristine(p, &attempt));
+        assert!(p.is_pristine(&attempt));
         fs::write(&attempt, "// Two Sum\r\npub fn f() {}\r\n").unwrap();
-        assert!(
-            ws.is_pristine(p, &attempt),
-            "saved with CRLF, still untouched"
-        );
+        assert!(p.is_pristine(&attempt), "saved with CRLF, still untouched");
         fs::write(&attempt, "// mine").unwrap();
-        assert!(!ws.is_pristine(p, &attempt));
+        assert!(!p.is_pristine(&attempt));
         ws.ensure_fresh(p, &attempt).unwrap();
         assert_eq!(
             fs::read_to_string(&attempt).unwrap(),
@@ -851,19 +836,19 @@ pub mod tests {
             "ensure keeps work"
         );
         ws.write_fresh(p, &attempt).unwrap();
-        assert!(ws.is_pristine(p, &attempt));
+        assert!(p.is_pristine(&attempt));
 
         let run_file = ws.run_file(7, p);
         ws.write_fresh(p, &run_file).unwrap();
         assert!(run_file.ends_with("data/runs/7/two_sum.rs"));
-        assert!(ws.is_pristine(p, &run_file));
+        assert!(p.is_pristine(&run_file));
         assert_eq!(ws.run_dirs(), [7]);
     }
 
     #[test]
     fn rust_project_lists_the_working_files() {
         let s = sample("rust-project");
-        let ws = Workspace::discover_in(s.0.clone()).unwrap();
+        let ws = Workspace::discover_in(&s.0).unwrap();
         let path = ws.rust_project_path();
         assert!(path.ends_with("data/rust-project.json"));
         ws.ensure_rust_project();
@@ -897,7 +882,7 @@ pub mod tests {
     #[test]
     fn scopes_resolve_in_order() {
         let s = sample("scopes");
-        let ws = Workspace::discover_in(s.0.clone()).unwrap();
+        let ws = Workspace::discover_in(&s.0).unwrap();
         let ok = |q: &str| ws.resolve_scope(q).unwrap();
         let err = |q: &str| ws.resolve_scope(q).unwrap_err().to_string();
         assert_eq!(ok(""), ALL);
@@ -942,7 +927,7 @@ pub mod tests {
         for n in 0..10 {
             s.problem(&format!("content/03_stack/1{n}_queue_{n}"), "Queue");
         }
-        let ws = Workspace::discover_in(s.0.clone()).unwrap();
+        let ws = Workspace::discover_in(&s.0).unwrap();
         let e = ws.resolve_scope("queue").unwrap_err().to_string();
         assert!(
             e.contains("matches 10 sections and problems:") && e.contains("queue_7 and 2 more"),
@@ -953,7 +938,7 @@ pub mod tests {
     #[test]
     fn scopes_nest() {
         let s = sample("nest");
-        let ws = Workspace::discover_in(s.0.clone()).unwrap();
+        let ws = Workspace::discover_in(&s.0).unwrap();
         assert_eq!(ws.scope_problems(ALL).len(), 4);
         assert_eq!(ws.scope_problems("stack"), [3]);
         assert_eq!(ws.scope_problems("two_sum"), [2]);

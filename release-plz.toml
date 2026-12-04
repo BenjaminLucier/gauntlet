@@ -1,17 +1,15 @@
-# release-plz: https://release-plz.dev/docs/config
-# Opens the release PR and publishes releases; see CONTRIBUTING.md
-# ("Releasing") and .github/workflows/release.yml.
+# release-plz: https://release-plz.dev/docs/config Opens the release PR and publishes releases; see
+# CONTRIBUTING.md ("Releasing") and .github/workflows/release.yml.
 
 [workspace]
-# No semver_check: gauntlet has no library target, and cargo-semver-checks
-# only checks libraries.
+# No semver_check: gauntlet has no library target, and cargo-semver-checks only checks libraries.
 changelog_update = true
-# Only feat/fix/perf commits (including `feat!:`) trigger a release PR, so
-# docs, ci and chore changes (even to packaged files like the README) don't.
+# Only feat/fix/perf commits (including `feat!:`) trigger a release PR, so docs, ci and chore
+# changes (even to packaged files like the README) don't.
 release_commits = "^(feat|fix|perf)[(!:]"
-# The binaries are uploaded after release-plz creates the release, and
-# immutable releases lock a published release's assets, so it starts as a
-# draft and the workflow publishes it once every archive is up.
+# The binaries are uploaded after release-plz creates the release, and immutable releases lock a
+# published release's assets, so it starts as a draft and the workflow publishes it once every
+# archive is up.
 git_release_draft = true
 # How long to wait for a published crate to appear in the crates.io index.
 publish_timeout = "10m"

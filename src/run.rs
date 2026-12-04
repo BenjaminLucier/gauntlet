@@ -7,9 +7,9 @@
 //!  "elapsed":{"two_sum_ii":61.2,"three_sum":12.0},"paused":false}
 //! ```
 //!
-//! Every unpaused second is charged to the problem on screen, `current`,
-//! which is always the head of `queue` (the problems not yet solved).
-//! Skipping moves it to the back; its time carries over for when it returns.
+//! Every unpaused second is charged to the problem on screen, `current`, which is always the head
+//! of `queue` (the problems not yet solved). Skipping moves it to the back; its time carries over
+//! for when it returns.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -49,9 +49,9 @@ impl RunState {
         s
     }
 
-    /// Rebuild the state of an in-progress run from the log, if `run.json` was
-    /// lost: unsolved problems in order, the solved ones' recorded times.
-    /// Time on unsolved problems is gone. Starts paused.
+    /// Rebuild the state of an in-progress run from the log, if `run.json` was lost: unsolved
+    /// problems in order, the solved ones' recorded times. Time on unsolved problems is gone.
+    /// Starts paused.
     pub fn rebuild(run: &Run) -> RunState {
         let queue: Vec<String> = run
             .problems
@@ -65,10 +65,9 @@ impl RunState {
         s
     }
 
-    /// Catch up with the log, which has the last word: `run.json` is saved
-    /// after a solve is logged, so a crash in between leaves the problem
-    /// queued. Its solved problems leave the queue and take their logged
-    /// times. Returns whether anything changed.
+    /// Catch up with the log, which has the last word: `run.json` is saved after a solve is logged,
+    /// so a crash in between leaves the problem queued. Its solved problems leave the queue and
+    /// take their logged times. Returns whether anything changed.
     pub fn sync_with(&mut self, run: &Run) -> bool {
         let before = self.clone();
         self.queue.retain(|p| !run.times.contains_key(p));
@@ -140,8 +139,7 @@ impl RunState {
         &self.current
     }
 
-    /// Take the current problem off the queue: it's solved. Returns it and
-    /// its time.
+    /// Take the current problem off the queue: it's solved. Returns it and its time.
     pub fn solve_current(&mut self) -> Option<(String, f64)> {
         if self.queue.is_empty() {
             return None;
@@ -162,7 +160,7 @@ mod tests {
     use super::*;
 
     fn ids(v: &[&str]) -> Vec<String> {
-        v.iter().map(|s| s.to_string()).collect()
+        v.iter().map(ToString::to_string).collect()
     }
 
     #[test]

@@ -1,12 +1,10 @@
-# `cargo run` (and `cargo test`) keep everything gauntlet writes under
-# target/dev, so trying things out never touches your real progress in
-# ~/.local/share/gauntlet (%APPDATA%\gauntlet on Windows, where gauntlet
-# reads the XDG variables only when they're set, as here). They also read
-# the problems straight from content/ instead of the copy embedded at build
-# time.
+# `cargo run` (and `cargo test`) keep everything gauntlet writes under target/dev, so trying things
+# out never touches your real progress in ~/.local/share/gauntlet (%APPDATA%\gauntlet on Windows,
+# where gauntlet reads the XDG variables only when they're set, as here). They also read the
+# problems straight from content/ instead of the copy embedded at build time.
 #
-# The XDG variables are forced, because many shells already export them. For
-# a dev build on your real progress, run the binary outside cargo:
+# The XDG variables are forced, because many shells already export them. For a dev build on your
+# real progress, run the binary outside cargo:
 #
 #     cargo build --release && target/release/gauntlet
 #

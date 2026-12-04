@@ -1,7 +1,6 @@
-//! The Rust toolchain gauntlet compiles with: the `rustc` and `clippy-driver`
-//! on your `PATH` (cargo isn't needed). Each is checked when it's needed
-//! rather than up front: rustc when a command is about to compile, clippy
-//! when a review or `check` uses it, and the linker (which rustup doesn't
+//! The Rust toolchain gauntlet compiles with: the `rustc` and `clippy-driver` on your `PATH` (cargo
+//! isn't needed). Each is checked when it's needed rather than up front: rustc when a command is
+//! about to compile, clippy when a review or `check` uses it, and the linker (which rustup doesn't
 //! install) when a compile fails for want of one.
 
 use std::cmp::Ordering;
@@ -13,8 +12,8 @@ use anyhow::Result;
 
 use crate::ui::user;
 
-/// The oldest Rust the problems are checked on (in CI), and so the oldest
-/// gauntlet accepts: the crate's own `rust-version`.
+/// The oldest Rust the problems are checked on (in CI), and so the oldest gauntlet accepts: the
+/// crate's own `rust-version`.
 pub const MIN_RUST: &str = env!("CARGO_PKG_RUST_VERSION");
 
 const RUSTUP: &str = "https://rustup.rs";
@@ -22,8 +21,8 @@ const RUSTUP: &str = "https://rustup.rs";
 /// What a missing clippy is told, in the TUI and by `check`.
 pub const CLIPPY_MISSING: &str = "clippy isn't installed: run `rustup component add clippy`";
 
-/// Fail with one line unless `rustc` runs and is at least [`MIN_RUST`]. One
-/// `rustc --version`, asked once per process.
+/// Fail with one line unless `rustc` runs and is at least [`MIN_RUST`]. One `rustc --version`,
+/// asked once per process.
 pub fn require_rustc() -> Result<()> {
     static VERDICT: OnceLock<Result<(), String>> = OnceLock::new();
     VERDICT
@@ -32,14 +31,14 @@ pub fn require_rustc() -> Result<()> {
         .map_err(user)
 }
 
-/// Fail with one line unless `clippy-driver` runs and is new enough. For
-/// `check`; the TUI finds out when you ask for a review.
+/// Fail with one line unless `clippy-driver` runs and is new enough. For `check`; the TUI finds out
+/// when you ask for a review.
 pub fn require_clippy() -> Result<()> {
     judge_clippy(version_output("clippy-driver")).map_err(user)
 }
 
-/// `rustc --version`, e.g. `rustc 1.91.0 (f8297e351 2025-09-14)`, asked once
-/// per process; `None` if it fails.
+/// `rustc --version`, e.g. `rustc 1.91.0 (f8297e351 2025-09-14)`, asked once per process; `None` if
+/// it fails.
 pub fn rustc_version() -> Option<&'static str> {
     static VERSION: OnceLock<Option<String>> = OnceLock::new();
     VERSION
@@ -126,8 +125,8 @@ fn judge_clippy(ran: io::Result<(bool, String)>) -> Result<(), String> {
     }
 }
 
-/// rustup's proxy for a component that isn't installed: "error: 'clippy-driver'
-/// is not installed for the toolchain 'stable-…'".
+/// rustup's proxy for a component that isn't installed: "error: 'clippy-driver' is not installed
+/// for the toolchain 'stable-…'".
 pub fn clippy_not_installed(output: &str) -> bool {
     output.contains("is not installed for the toolchain")
         || output.contains("rustup component add clippy")
@@ -135,9 +134,9 @@ pub fn clippy_not_installed(output: &str) -> bool {
 
 // ---- The linker -------------------------------------------------------------
 
-/// What to do about compiler output that says the linker is missing, or
-/// `None` if it doesn't. `os` is [`std::env::consts::OS`]: rustc reports a
-/// missing `cc` the same way on macOS and Linux, but the fix differs.
+/// What to do about compiler output that says the linker is missing, or `None` if it doesn't. `os`
+/// is [`std::env::consts::OS`]: rustc reports a missing `cc` the same way on macOS and Linux, but
+/// the fix differs.
 pub fn linker_hint(stderr: &str, os: &str) -> Option<&'static str> {
     const MACOS: &str = "rustc needs a linker, which rustup doesn't install: install the Xcode Command Line \
                          Tools with `xcode-select --install`, then try again.";
@@ -162,8 +161,8 @@ pub fn linker_hint(stderr: &str, os: &str) -> Option<&'static str> {
 
 // ---- Versions ---------------------------------------------------------------
 
-/// The first version-looking token: digits with at least one dot, an optional
-/// leading `v`, ignoring surrounding punctuation and any `-pre`/`+build` suffix.
+/// The first version-looking token: digits with at least one dot, an optional leading `v`, ignoring
+/// surrounding punctuation and any `-pre`/`+build` suffix.
 fn extract_version(output: &str) -> Option<String> {
     output
         .split(|c: char| c.is_whitespace() || "(),;:\"'[]".contains(c))
@@ -242,6 +241,10 @@ mod tests {
         assert_eq!(compare_versions("3.13.2", "3.13"), Ordering::Greater);
     }
 
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "stands in for running a command, which can fail"
+    )]
     fn ran(ok: bool, text: &str) -> io::Result<(bool, String)> {
         Ok((ok, text.to_string()))
     }

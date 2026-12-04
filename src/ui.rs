@@ -1,6 +1,6 @@
 //! Plain-text output for the few commands that run outside the TUI.
 
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::path::Path;
 use std::time::Duration;
 
@@ -32,8 +32,8 @@ pub fn no_color() -> bool {
     std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty())
 }
 
-/// An error that's the user's to fix, not a bug: `main` prints it as one
-/// plain line instead of a report with source locations.
+/// An error that's the user's to fix, not a bug: `main` prints it as one plain line instead of a
+/// report with source locations.
 #[derive(Debug)]
 pub struct UserError(pub String);
 
@@ -62,8 +62,8 @@ pub fn render_outcome(outcome: &Outcome, timeout: Duration) -> String {
     }
 }
 
-/// Markdown index for the project README: a heading and a table per section,
-/// linking each statement relative to `readme_dir`.
+/// Markdown index for the project README: a heading and a table per section, linking each statement
+/// relative to `readme_dir`.
 pub fn render_index(ws: &Workspace, readme_dir: &Path) -> String {
     let mut out = String::new();
     let mut last = None;
@@ -73,9 +73,9 @@ pub fn render_index(ws: &Workspace, readme_dir: &Path) -> String {
                 out.push('\n');
             }
             let s = ws.section_of(p);
-            out.push_str(&format!("### {}\n\n", s.title));
+            let _ = write!(out, "### {}\n\n", s.title);
             if !s.description.is_empty() {
-                out.push_str(&format!("{}\n\n", s.description));
+                let _ = write!(out, "{}\n\n", s.description);
             }
             out.push_str("| Problem | Difficulty |\n|---|---|\n");
             last = Some(p.section);
@@ -83,7 +83,7 @@ pub fn render_index(ws: &Workspace, readme_dir: &Path) -> String {
         let readme = relative_path(readme_dir, &p.readme())
             .to_string_lossy()
             .replace('\\', "/");
-        out.push_str(&format!("| [{}]({readme}) | {} |\n", p.title, p.difficulty,));
+        let _ = writeln!(out, "| [{}]({readme}) | {} |", p.title, p.difficulty);
     }
     out
 }

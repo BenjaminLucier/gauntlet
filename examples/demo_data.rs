@@ -1,20 +1,27 @@
-//! Writes six weeks of made-up progress for one keen user, for the README's
-//! screenshots and demo (see `demo/README.md`).
+//! Writes six weeks of made-up progress for one keen user, for the README's screenshots and demo
+//! (see `demo/README.md`).
 //!
 //! ```sh
 //! cargo run --example demo_data -- <data dir> <cache dir>
 //! ```
 //!
-//! The directories are what gauntlet would use as `$XDG_DATA_HOME/gauntlet`
-//! and `$XDG_CACHE_HOME/gauntlet`. The history is the same on every run,
-//! apart from ending yesterday: every problem up to *Tree Traversals* solved
-//! and rated, a streak at the end, a problem redone and rated higher, a few
-//! rated hard enough to come back for review, one well off the reference's
-//! pace, and four finished runs over sections, two of them over the same one.
-//! Working files and run files hold the reference solutions.
+//! The directories are what gauntlet would use as `$XDG_DATA_HOME/gauntlet` and
+//! `$XDG_CACHE_HOME/gauntlet`. The history is the same on every run, apart from ending yesterday:
+//! every problem up to *Tree Traversals* solved and rated, a streak at the end, a problem redone
+//! and rated higher, a few rated hard enough to come back for review, one well off the reference's
+//! pace, and four finished runs over sections, two of them over the same one. Working files and run
+//! files hold the reference solutions.
 //!
-//! The reference measurements in `reference.json` are made up too, keyed for
-//! this gauntlet and the `rustc` on `PATH` the way gauntlet keys its own.
+//! The reference measurements in `reference.json` are made up too, keyed for this gauntlet and the
+//! `rustc` on `PATH` the way gauntlet keys its own.
+
+#![expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "made-up numbers, all small and positive"
+)]
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -62,6 +69,7 @@ struct Problem {
     difficulty: String,
 }
 
+#[expect(clippy::too_many_lines, reason = "the made-up history, told in order")]
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1).map(PathBuf::from);
     let (Some(data), Some(cache)) = (args.next(), args.next()) else {
@@ -246,8 +254,8 @@ fn load(content: &Path) -> Result<Vec<Problem>> {
     Ok(problems)
 }
 
-/// The reference solution as a working file: without the `mod tests;` that
-/// gauntlet attaches itself.
+/// The reference solution as a working file: without the `mod tests;` that gauntlet attaches
+/// itself.
 fn working(p: &Problem) -> Result<String> {
     let solution = fs::read_to_string(p.dir.join("solution.rs"))?;
     let code = solution
@@ -280,8 +288,8 @@ fn rustc_version() -> Result<String> {
     Ok(text.lines().next().unwrap_or_default().to_string())
 }
 
-/// What gauntlet hashes into a reference measurement's key: the solution and
-/// the tests, each after its length (FNV-1a, as `dirs::Fnv`).
+/// What gauntlet hashes into a reference measurement's key: the solution and the tests, each after
+/// its length (FNV-1a, as `dirs::Fnv`).
 fn key_hash(dir: &Path) -> Result<u64> {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     let mut feed = |bytes: &[u8]| {
@@ -345,10 +353,10 @@ struct Log(Vec<String>);
 impl Log {
     fn push(&mut self, at: Timestamp, event: Value) {
         let mut entry = json!({ "at": at.strftime("%Y-%m-%dT%H:%M:%SZ").to_string() });
-        entry
-            .as_object_mut()
-            .unwrap()
-            .extend(event.as_object().unwrap().clone());
+        let Value::Object(fields) = event else {
+            panic!("an event is a JSON object");
+        };
+        entry.as_object_mut().unwrap().extend(fields);
         self.0.push(format!("{entry}\n"));
     }
 
@@ -370,7 +378,7 @@ impl Log {
     }
 }
 
-/// SplitMix64: the same history every time, without a dependency.
+/// `SplitMix64`: the same history every time, without a dependency.
 struct Rng(u64);
 
 impl Rng {
