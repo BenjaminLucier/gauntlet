@@ -61,7 +61,7 @@ tui-tree-widget = "0.24.1"
 libc = "0.2.191"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_System_ProcessStatus"] }
+windows-sys = { version = "0.101.0", features = ["Win32_System_ProcessStatus"] }
 
 # The prebuilt binaries in GitHub Releases. Slower to build than `release`, so `cargo install` keeps
 # the default profile.
