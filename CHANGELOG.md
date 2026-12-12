@@ -16,10 +16,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Replace color-eyre with anyhow ([#17](https://github.com/BenjaminLucier/gauntlet/pull/17))
 - Format with rustfmt defaults and parse arguments with clap ([#18](https://github.com/BenjaminLucier/gauntlet/pull/18))
-
-
-### Changed
-
 - Errors are handled with anyhow instead of color-eyre. Every error, expected
   or not, prints as one `error: …` line with its causes, and exits 1; an
   unexpected one is also written in full to the log. A panic in the TUI still
