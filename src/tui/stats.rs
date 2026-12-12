@@ -10,8 +10,8 @@ use ratatui::style::{Style, Stylize};
 use ratatui::symbols::{self, Marker};
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{
-    Axis, Block, Chart, Dataset, GraphType, LineGauge, Padding, Paragraph, Row, Table, TableState,
-    Wrap,
+    Axis, Block, Chart, Dataset, GraphType, HighlightSpacing, LineGauge, Padding, Paragraph, Row,
+    Table, TableState, Wrap,
 };
 use tui_tree_widget::{Tree, TreeItem};
 
@@ -146,7 +146,13 @@ impl Details<'_> {
                 theme::selected(true)
             } else {
                 Style::new()
-            });
+            })
+            .highlight_symbol(if self.focused {
+                theme::MARKER
+            } else {
+                theme::NO_MARKER
+            })
+            .highlight_spacing(HighlightSpacing::Always);
         frame.render_stateful_widget(table, area, self.state);
     }
 }
@@ -154,13 +160,20 @@ impl Details<'_> {
 pub fn draw(app: &mut App, frame: &mut Frame, area: Rect) {
     let [left, right] =
         Layout::horizontal([Constraint::Length(tree_width(area)), Constraint::Fill(1)]).areas(area);
-    let items = tree_items(app.g, usize::from(left.width.saturating_sub(2)));
+    // Inside the border, less the marker's column.
+    let items = tree_items(
+        app.g,
+        usize::from(left.width.saturating_sub(2)).saturating_sub(theme::MARKER_WIDTH),
+    );
     let tree_focused = app.stats_focus == StatsPane::Tree;
     let tree = Tree::new(&items)
         .expect("identifiers are unique")
         .block(theme::pane(tree_focused).title(" Problems ".bold()))
         .highlight_style(theme::selected(tree_focused))
-        .highlight_symbol("");
+        .highlight_symbol(theme::MARKER)
+        // Not the widget's ▶ and ▼, which would read as more markers beside the selection's ▸.
+        .node_closed_symbol("+ ")
+        .node_open_symbol("− ");
     frame.render_stateful_widget(tree, left, &mut app.tree);
 
     // A new selection in the tree gets fresh details tables.
@@ -545,9 +558,9 @@ fn section(
         });
     }
     details.rows.extend(&idxs);
-    // What's left of the width for titles: the other columns and the gaps between.
-    let title_width =
-        usize::from(list.width.saturating_sub(2)).saturating_sub(if wide { 44 } else { 29 });
+    // What's left of the width for titles: the marker, the other columns and the gaps between.
+    let title_width = usize::from(list.width.saturating_sub(2))
+        .saturating_sub(theme::MARKER_WIDTH + if wide { 44 } else { 29 });
     let rows: Vec<Row> = idxs
         .iter()
         .map(|&i| {

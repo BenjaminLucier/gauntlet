@@ -161,17 +161,20 @@ fn draw_hints(app: &mut App, frame: &mut Frame, area: Rect, focused: bool) {
                 lines.extend(hint.lines.iter().cloned());
             }
             Ordering::Equal => {
-                let label = format!("▸ Hint {n}");
+                // The next hint is the selection: the marker, and `SELECTED` while focused.
+                let label = format!("{}Hint {n}", theme::MARKER);
                 lines.push(if focused {
                     Line::from(vec![
-                        label.role(ACCENT).bold(),
+                        label.role(theme::SELECTED),
                         "   Enter to show".role(MUTED),
                     ])
                 } else {
-                    Line::from(vec![label.into(), "   Tab, then Enter".role(MUTED)])
+                    Line::from(vec![label.role(ACCENT), "   Tab, then Enter".role(MUTED)])
                 });
             }
-            Ordering::Greater => lines.push(Line::from(format!("· Hint {n}").role(MUTED))),
+            Ordering::Greater => lines.push(Line::from(
+                format!("{}Hint {n}", theme::NO_MARKER).role(MUTED),
+            )),
         }
         lines.push(Line::default());
     }

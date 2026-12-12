@@ -306,11 +306,12 @@ Only one gauntlet at a time can have a data directory open.
 |------------------------|----------------------------------------------------------------|
 | `GAUNTLET_CONTENT_DIR` | Read the problems from this directory instead of the built-in copy, such as a checkout's `content/`. |
 | `GAUNTLET_LOG`         | `debug` or `trace` to log more.                                |
-| `NO_COLOR`             | Set and not empty: no colour, as [no-color.org](https://no-color.org) asks. Selections are still reverse video and secondary text dim. |
+| `NO_COLOR`             | Set and not empty: no colour, as [no-color.org](https://no-color.org) asks. Selections still have their `▸` marker and bold, and secondary text is dim. |
 
 Colours come from your terminal's colour scheme, light or dark: gauntlet uses
-its named colours (red, green, magenta and so on) and dim text, and never sets
-a background, so there is no theme to choose.
+its named colours (blue for what matters, green, red and so on) and dim text,
+and never sets a background or reverse video, so there is no theme to choose.
+The selected row is bold blue after a `▸` marker.
 
 Every status and statistic is derived from `events.jsonl`, an append-only
 log that is easy to analyse with `jq`.
