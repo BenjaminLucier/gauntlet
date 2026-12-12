@@ -213,8 +213,11 @@ pub struct App<'g> {
     /// How many of those measurements are still running.
     measuring: usize,
 
-    // Info: rendered once per problem.
+    // Info: rendered once per problem; the statement again when its pane's width changes, so its
+    // tables fit.
+    statement_src: String,
     statement: Text<'static>,
+    statement_width: u16,
     hint_texts: Vec<Text<'static>>,
     /// Hints shown so far on this problem (nothing is recorded).
     hints_shown: usize,
@@ -315,7 +318,9 @@ impl<'g> App<'g> {
             toasts: Vec::new(),
             references_asked: HashSet::new(),
             measuring: 0,
+            statement_src: String::new(),
             statement: Text::default(),
+            statement_width: 0,
             hint_texts: Vec::new(),
             hints_shown: 0,
             complexity: Text::default(),
@@ -409,7 +414,8 @@ impl<'g> App<'g> {
         self.g.open(idx)?;
         self.g.refresh(idx);
         let p = self.g.problem(idx);
-        self.statement = markdown::render(&fs::read_to_string(p.readme()).unwrap_or_default());
+        self.statement_src = fs::read_to_string(p.readme()).unwrap_or_default();
+        self.statement_width = 0;
         self.hint_texts = p.hints.iter().map(|h| markdown::render(h)).collect();
         self.complexity = markdown::render(&p.complexity);
         self.solution = markdown::code(&p.solution_source());
