@@ -41,9 +41,9 @@ pub const MARKER_WIDTH: usize = 2;
 /// As wide as [`MARKER`]: before the selected row of a list that doesn't have focus.
 pub const NO_MARKER: &str = "  ";
 
-/// Personal bests and runs: the run badge, splits, a new best. Magenta, apart from the blue
-/// accent.
-pub const BEST: anstyle::Style = AnsiColor::Magenta.on_default();
+/// Personal bests and runs: the run badge, splits, a new best. Yellow, like a gold star; not
+/// magenta, which many schemes make a loud pink.
+pub const BEST: anstyle::Style = AnsiColor::Yellow.on_default();
 /// Inline code in a problem statement.
 pub const CODE: anstyle::Style = AnsiColor::Green.on_default();
 

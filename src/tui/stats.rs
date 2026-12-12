@@ -170,7 +170,10 @@ pub fn draw(app: &mut App, frame: &mut Frame, area: Rect) {
         .expect("identifiers are unique")
         .block(theme::pane(tree_focused).title(" Problems ".bold()))
         .highlight_style(theme::selected(tree_focused))
-        .highlight_symbol(theme::MARKER);
+        .highlight_symbol(theme::MARKER)
+        // Not the widget's ▶ and ▼, which would read as more markers beside the selection's ▸.
+        .node_closed_symbol("+ ")
+        .node_open_symbol("− ");
     frame.render_stateful_widget(tree, left, &mut app.tree);
 
     // A new selection in the tree gets fresh details tables.
