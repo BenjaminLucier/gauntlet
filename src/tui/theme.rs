@@ -1,7 +1,7 @@
 //! The theme: named roles in the terminal's own colours. Code names a role, never a colour: only
 //! the named ANSI colours and effects appear here, so the terminal's colour scheme decides how they
-//! look, on a light background or a dark one. There are no background colours; a selection is
-//! reverse video. The plain-text commands write roles through anstream, which drops them when the
+//! look, on a light background or a dark one. There are no background colours and no reverse
+//! video; a selection is [`MARKER`] and [`SELECTED`]. The plain-text commands write roles through anstream, which drops them when the
 //! output isn't a terminal or `NO_COLOR` is set; the TUI converts them with [`tui`], which drops
 //! the colours under `NO_COLOR` itself. Also small layout helpers.
 
@@ -19,7 +19,7 @@ use crate::store::Rating;
 // ── roles ────────────────────────────────────────────────────────────────
 
 /// The thing that matters on screen: a title, the current item, a key to press, a spinner.
-pub const ACCENT: anstyle::Style = AnsiColor::Magenta.on_default();
+pub const ACCENT: anstyle::Style = AnsiColor::Blue.on_default();
 /// Passed, done, available.
 pub const GOOD: anstyle::Style = AnsiColor::Green.on_default();
 /// Needs a look, held, skipped for a reason.
@@ -32,11 +32,18 @@ pub const INFO: anstyle::Style = AnsiColor::Cyan.on_default();
 pub const MUTED: anstyle::Style = anstyle::Style::new().dimmed();
 /// Headings and table headers.
 pub const HEADING: anstyle::Style = anstyle::Style::new().bold();
-/// The selected row or item. Reverse video, never a background.
-pub const SELECTED: anstyle::Style = anstyle::Style::new().invert();
+/// The selected row or item, after [`MARKER`]. Never reverse video or a background.
+pub const SELECTED: anstyle::Style = ACCENT.bold();
+/// Before the selected row; other rows get as many spaces, so nothing shifts as it moves.
+pub const MARKER: &str = "▸ ";
+/// The columns [`MARKER`] takes.
+pub const MARKER_WIDTH: usize = 2;
+/// As wide as [`MARKER`]: before the selected row of a list that doesn't have focus.
+pub const NO_MARKER: &str = "  ";
 
-/// Personal bests and runs: the run badge, splits, a new best.
-pub const BEST: anstyle::Style = AnsiColor::Blue.on_default();
+/// Personal bests and runs: the run badge, splits, a new best. Magenta, apart from the blue
+/// accent.
+pub const BEST: anstyle::Style = AnsiColor::Magenta.on_default();
 /// Inline code in a problem statement.
 pub const CODE: anstyle::Style = AnsiColor::Green.on_default();
 
@@ -116,20 +123,16 @@ pub fn pane(focused: bool) -> Block<'static> {
         .title_style(Style::new().not_dim())
 }
 
-/// A label on a block of `role`: the active tab, a status badge. Reverse video, so it stands out
-/// without colour too, and never dim, whatever it's drawn over.
+/// A label in `role`: a status badge, the run's number. Bold, so it stands out without colour
+/// too, and never dim, whatever it's drawn over. No reverse video or background.
 pub fn badge(role: anstyle::Style) -> Style {
-    tui(role).reversed().bold().not_dim()
+    tui(role).bold().not_dim()
 }
 
-/// The selected row of a list or table: reverse video when focused, underlined accent when focus
-/// is elsewhere.
+/// The selected row of a list or table, after [`MARKER`]: `SELECTED` when focused, the plain
+/// accent when focus is elsewhere.
 pub fn selected(focused: bool) -> Style {
-    if focused {
-        tui(SELECTED).bold()
-    } else {
-        tui(ACCENT).bold().underlined()
-    }
+    tui(if focused { SELECTED } else { ACCENT })
 }
 
 // ── text ─────────────────────────────────────────────────────────────────
@@ -316,7 +319,13 @@ mod tests {
             let style = Style::from(role);
             assert!(named(style.fg) && style.bg.is_none(), "{role:?}");
         }
-        assert!(tui(SELECTED).add_modifier.contains(Modifier::REVERSED));
+        // Bold and nothing else: never reverse video.
+        assert_eq!(tui(SELECTED).add_modifier, Modifier::BOLD);
+        assert_eq!(Style::from(SELECTED).fg, Some(Color::Blue));
+        assert_eq!(Style::from(ACCENT).fg, Some(Color::Blue));
+        assert_ne!(Style::from(BEST).fg, Style::from(ACCENT).fg);
+        assert_eq!(Span::raw(MARKER).width(), MARKER_WIDTH);
+        assert_eq!(Span::raw(NO_MARKER).width(), MARKER_WIDTH);
         assert!(tui(MUTED).add_modifier.contains(Modifier::DIM));
     }
 

@@ -1175,7 +1175,7 @@ impl<'g> App<'g> {
             Tabs::new(titles)
                 .select(self.tab.index())
                 .style(tui(MUTED))
-                .highlight_style(theme::badge(ACCENT))
+                .highlight_style(tui(theme::SELECTED).not_dim())
                 .divider(" ")
                 .padding(" ", " "),
             tabs,
@@ -1995,7 +1995,7 @@ mod tests {
     }
 
     #[test]
-    fn colours_pass_through_and_selection_is_reverse_video() {
+    fn colours_pass_through_and_selection_is_a_marker() {
         let s = sample("tui-mono");
         let mut g = load(&s, false);
         let (tx, _rx) = mpsc::channel();
@@ -2021,13 +2021,25 @@ mod tests {
                 .all(|c| named(c.fg) && c.bg == Color::Reset)
         );
         let modifier = |x, y| buffer[(x, y)].modifier;
-        // The active tab, the tree's selection (★ Overview), a footer label.
-        assert!(modifier(18, 0).contains(Modifier::REVERSED), "Stats tab");
-        assert!(modifier(5, 2).contains(Modifier::REVERSED), "selected row");
+        // Only these effects: never reverse video, which paints a solid block.
+        let effects = Modifier::BOLD | Modifier::DIM | Modifier::ITALIC | Modifier::UNDERLINED;
+        assert!(buffer.content.iter().all(|c| effects.contains(c.modifier)));
+        let text = |y| {
+            (0..buffer.area.width)
+                .map(|x| buffer[(x, y)].symbol())
+                .collect::<String>()
+        };
+        // The active tab, the tree's selection (★ Overview) after the marker, a footer label.
+        assert!(modifier(18, 0).contains(Modifier::BOLD), "Stats tab");
+        assert!(!modifier(18, 0).contains(Modifier::DIM), "Stats tab");
+        assert!(modifier(4, 0).contains(Modifier::DIM), "Arena tab");
+        assert!(text(2).starts_with("│▸   ★ Overview"), "{}", text(2));
+        assert!(text(3).starts_with("│    ⏱ Runs"), "{}", text(3));
+        assert!(modifier(5, 2).contains(Modifier::BOLD), "selected row");
+        if !theme::no_color() {
+            assert_eq!(buffer[(5, 2)].fg, Color::Blue, "selected row");
+            assert_ne!(buffer[(5, 3)].fg, Color::Blue, "unselected row");
+        }
         assert!(modifier(4, 23).contains(Modifier::DIM), "footer label");
-        assert!(
-            !modifier(4, 3).contains(Modifier::REVERSED),
-            "unselected row"
-        );
     }
 }
