@@ -27,7 +27,8 @@ use crate::dirs::{Dirs, show};
 use crate::problem::{REQUIRED_FILES, SOLUTION, TEMPLATE, Workspace};
 use crate::runner::{Code, Outcome, SENTINEL};
 use crate::store::Rating;
-use crate::ui::{BOLD, GREEN, RED, RESET, UserError, render_index, render_outcome, user};
+use crate::tui::theme::{self, BAD, GOOD, HEADING, paint};
+use crate::ui::{UserError, is_broken_pipe, outln, render_index, render_outcome, user};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -107,7 +108,7 @@ const INDEX_END: &str = "<!-- problems:end -->";
 /// The command line. Its top-level `--help` is the hand-written [`usage`], which also says where
 /// this machine keeps things; each command's own `--help` comes from the doc comments here.
 #[derive(Parser)]
-#[command(name = "gauntlet", version)]
+#[command(name = "gauntlet", version, styles = theme::clap_styles())]
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
@@ -172,26 +173,24 @@ struct RunArgs {
     clean: Option<Option<u32>>,
 }
 
-fn main() -> Result<ExitCode> {
-    // The plain-text output is coloured with escape codes, which the Windows console shows as such
-    // unless asked not to.
-    #[cfg(windows)]
-    let _ = ratatui::crossterm::ansi_support::supports_ansi();
+fn main() -> ExitCode {
     let help = usage(Dirs::from_env().ok().as_ref());
     let matches = Cli::command().override_help(help).get_matches();
     let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     match run(cli) {
-        Ok(ok) => Ok(if ok {
-            ExitCode::SUCCESS
-        } else {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        // `gauntlet check | head`: the reader has what it wanted.
+        Err(e) if is_broken_pipe(&e) => ExitCode::SUCCESS,
+        // Every error is one line, the user's to fix or not; a bug's debug form also goes to the
+        // log.
+        Err(e) => {
+            if !e.chain().any(|c| c.downcast_ref::<UserError>().is_some()) {
+                tracing::error!("{e:?}");
+            }
+            anstream::eprintln!("{} {e:#}", paint(BAD, "error:"));
             ExitCode::FAILURE
-        }),
-        // Not a bug: one plain line.
-        Err(e) if e.chain().any(|c| c.downcast_ref::<UserError>().is_some()) => {
-            eprintln!("gauntlet: {e:#}");
-            Ok(ExitCode::FAILURE)
         }
-        Err(e) => Err(e),
     }
 }
 
@@ -235,7 +234,7 @@ fn run(cli: Cli) -> Result<bool> {
                     show(&ws.roots.content)
                 )));
             }
-            check(&ws, &idxs)
+            check(&ws, &idxs)?
         }
         Some(Command::Readme) => write_readme_index(&dirs)?,
         Some(Command::Snapshot { which, keys, size }) => {
@@ -255,10 +254,10 @@ fn run(cli: Cli) -> Result<bool> {
                 .and_then(|s| s.split_once('x'))
                 .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
                 .unwrap_or((120, 40));
-            print!(
+            ui::out(format_args!(
                 "{}",
                 tui::snapshot(tab, w, h, keys.as_deref().unwrap_or(""), run)?
-            );
+            ))?;
             true
         }
     };
@@ -288,11 +287,11 @@ fn review(
         Some(q) => format!(" in {}", g.ws.scope_title(&g.ws.resolve_scope(q)?)),
         None => String::new(),
     };
-    println!(
+    outln!(
         "Nothing to review{within}: review brings back the problems whose latest rating is 1 or 2 on \"{}\", \
          and those whose best solution is well off the reference solution's runtime or memory",
         Rating::STATEMENT
-    );
+    )?;
     Ok(true)
 }
 
@@ -302,7 +301,7 @@ fn run_command(args: RunArgs, yes: bool) -> Result<bool> {
     match args {
         RunArgs { delete: true, .. } => {
             let Some(state) = &g.run else {
-                println!("No run in progress.");
+                outln!("No run in progress.")?;
                 return Ok(false);
             };
             let (solved, total) = g.run_progress().unwrap_or_default();
@@ -320,11 +319,11 @@ fn run_command(args: RunArgs, yes: bool) -> Result<bool> {
                     "y",
                 )?
             {
-                println!("Nothing changed.");
+                outln!("Nothing changed.")?;
                 return Ok(false);
             }
             let run = g.delete_run()?;
-            println!("Run {run} deleted.");
+            outln!("Run {run} deleted.")?;
             Ok(true)
         }
         RunArgs {
@@ -345,8 +344,8 @@ fn clean_runs(g: &Gauntlet, run: Option<u32>, yes: bool) -> Result<bool> {
     let runs = g.cleanable_runs(run)?;
     if runs.is_empty() {
         match run {
-            Some(n) => println!("Run {n} has no saved code."),
-            None => println!("No finished run has saved code."),
+            Some(n) => outln!("Run {n} has no saved code.")?,
+            None => outln!("No finished run has saved code.")?,
         }
         return Ok(run.is_none());
     }
@@ -362,12 +361,12 @@ fn clean_runs(g: &Gauntlet, run: Option<u32>, yes: bool) -> Result<bool> {
             "y",
         )?
     {
-        println!("Nothing changed.");
+        outln!("Nothing changed.")?;
         return Ok(false);
     }
     g.clean_runs(&runs)?;
     for dir in &dirs {
-        println!("Removed {dir}");
+        outln!("Removed {dir}")?;
     }
     Ok(true)
 }
@@ -396,9 +395,11 @@ fn init_logging(dirs: &Dirs) {
         .init();
 }
 
+/// Ask on stderr, so the answer never mixes with a command's result.
 fn confirm(prompt: &str, expected: &str) -> io::Result<bool> {
-    print!("{prompt}");
-    io::stdout().flush()?;
+    let mut stderr = anstream::stderr();
+    write!(stderr, "{prompt}")?;
+    stderr.flush()?;
     let mut answer = String::new();
     io::stdin().lock().read_line(&mut answer)?;
     Ok(answer.trim().eq_ignore_ascii_case(expected))
@@ -411,22 +412,24 @@ fn reset(dirs: &Dirs, yes: bool, lock: dirs::Lock) -> Result<bool> {
     if !yes
         && !confirm(
             &format!(
-                "{RED}{BOLD}Reset{RESET} deletes gauntlet's files in {data}: your working files, the run in\n\
+                "{} deletes gauntlet's files in {data}: your working files, the run in\n\
                  progress, and every solve, rating and run. Anything else there is left alone.\n\
-                 This can't be undone. Type {BOLD}reset{RESET} to confirm: "
+                 This can't be undone. Type {} to confirm: ",
+                paint(BAD, "Reset"),
+                paint(HEADING, "reset"),
             ),
             "reset",
         )?
     {
-        println!("Nothing changed.");
+        outln!("Nothing changed.")?;
         return Ok(false);
     }
     let removed = dirs::reset(&dirs.data, &dirs.build_dir(), lock)
         .with_context(|| format!("resetting {data}"))?;
     if removed.is_empty() {
-        println!("Nothing to reset in {data}.");
+        outln!("Nothing to reset in {data}.")?;
     } else {
-        println!("Reset {data}. Run `gauntlet` to start from the top.");
+        outln!("Reset {data}. Run `gauntlet` to start from the top.")?;
     }
     Ok(true)
 }
@@ -437,7 +440,7 @@ fn reset(dirs: &Dirs, yes: bool, lock: dirs::Lock) -> Result<bool> {
     clippy::too_many_lines,
     reason = "one list of checks, read top to bottom"
 )]
-fn check(ws: &Workspace, idxs: &[usize]) -> bool {
+fn check(ws: &Workspace, idxs: &[usize]) -> io::Result<bool> {
     let mut failures: Vec<(String, String)> = Vec::new();
     for p in idxs.iter().map(|&i| &ws.problems[i]) {
         let env = ws.env();
@@ -527,24 +530,27 @@ fn check(ws: &Workspace, idxs: &[usize]) -> bool {
         }
 
         if problems_here.is_empty() {
-            println!("{GREEN}  ok{RESET}  {}", p.id);
+            outln!("{}  {}", paint(GOOD, "  ok"), p.id)?;
         } else {
-            println!("{RED}FAIL{RESET}  {}", p.id);
+            outln!("{}  {}", paint(BAD, "FAIL"), p.id)?;
             failures.push((p.id.clone(), problems_here.join("\n")));
         }
     }
     for (id, msg) in &failures {
-        println!("\n{BOLD}── {id} ──{RESET}\n{msg}");
+        outln!("\n{}\n{msg}", paint(HEADING, format!("── {id} ──")))?;
     }
     if failures.is_empty() {
-        println!("\n{GREEN}All checks passed.{RESET}");
+        outln!("\n{}", paint(GOOD, "✓ All checks passed."))?;
     } else {
-        println!(
-            "\n{RED}{} problem(s) need attention.{RESET}",
-            failures.len()
-        );
+        outln!(
+            "\n{}",
+            paint(
+                BAD,
+                format!("✗ {} problem(s) need attention.", failures.len())
+            )
+        )?;
     }
-    failures.is_empty()
+    Ok(failures.is_empty())
 }
 
 /// `gauntlet readme`: rewrite the problem index in `./README.md`. Only in a checkout: the links
@@ -573,10 +579,10 @@ fn write_readme_index(dirs: &Dirs) -> Result<bool> {
         &text[b..]
     );
     fs::write(&path, updated)?;
-    println!(
+    outln!(
         "Updated the problem index in README.md ({} problems).",
         ws.problems.len()
-    );
+    )?;
     Ok(true)
 }
 

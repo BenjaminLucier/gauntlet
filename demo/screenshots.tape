@@ -1,8 +1,8 @@
-# The README's screenshots, once per theme. record.sh fills in the @...@
-# placeholders and runs this with a fresh demo history, up to Invert Binary
-# Tree.
+# The README's screenshots, once per terminal colour scheme (dark, light).
+# record.sh fills in the @...@ placeholders and runs this with a fresh demo
+# history, up to Invert Binary Tree.
 
-Output "@TMP@/screenshots-@THEME@.gif"
+Output "@TMP@/screenshots-@SET@.gif"
 Set Shell "bash"
 Set FontFamily "Iosevka"
 Set FontSize 22
@@ -23,14 +23,14 @@ Sleep 0.5s
 Tab
 Enter
 Sleep 1s
-Screenshot "@OUT@/@THEME@/info.png"
+Screenshot "@OUT@/@SET@/info.png"
 Sleep 0.5s
 
 # The problem before, solved: opening it runs its tests.
 Type "a"
 Type "p"
 Sleep 5s
-Screenshot "@OUT@/@THEME@/arena.png"
+Screenshot "@OUT@/@SET@/arena.png"
 Sleep 0.5s
 
 # The statistics: the overview, runs and PBs, and the history of a problem
@@ -39,17 +39,17 @@ Type "s"
 Sleep 1s
 Type "g"
 Sleep 1s
-Screenshot "@OUT@/@THEME@/stats.png"
+Screenshot "@OUT@/@SET@/stats.png"
 Sleep 0.5s
 Down
 Sleep 1s
-Screenshot "@OUT@/@THEME@/runs.png"
+Screenshot "@OUT@/@SET@/runs.png"
 Sleep 0.5s
 Down
 Right
 Down 6
 Sleep 1s
-Screenshot "@OUT@/@THEME@/problem.png"
+Screenshot "@OUT@/@SET@/problem.png"
 Sleep 0.5s
 Type "q"
 Sleep 1s

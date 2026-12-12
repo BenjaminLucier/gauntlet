@@ -11,7 +11,7 @@ use ratatui::style::Stylize;
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, Wrap};
 
-use super::theme::{self, accent, muted, star};
+use super::theme::{self, ACCENT, BEST, INFO, MUTED, Themed};
 use super::{App, InfoPane, InfoView};
 use crate::problem::{SOLUTION, TESTS};
 
@@ -21,7 +21,7 @@ pub fn draw(app: &mut App, frame: &mut Frame, area: Rect) {
     let [main, side] =
         Layout::horizontal([Constraint::Fill(1), Constraint::Length(side_width)]).areas(area);
     let complexity = if app.complexity.lines.is_empty() {
-        Text::from("No target for this one.".fg(muted()))
+        Text::from("No target for this one.".role(MUTED))
     } else {
         app.complexity.clone()
     };
@@ -51,16 +51,14 @@ pub fn draw(app: &mut App, frame: &mut Frame, area: Rect) {
     let mut block = pane(" Target ".bold(), false);
     if in_run {
         block = block.title_bottom(
-            Line::from(" no hints or solution in a run ".fg(muted())).right_aligned(),
+            Line::from(" no hints or solution in a run ".role(MUTED)).right_aligned(),
         );
     }
     frame.render_widget(complexity.block(block), target);
 }
 
 fn pane(title: Span<'static>, focused: bool) -> Block<'static> {
-    Block::bordered()
-        .title(title)
-        .border_style(theme::pane_border(focused))
+    theme::pane(focused).title(title)
 }
 
 /// A wrapped, scrollable paragraph with a scrollbar when it overflows.
@@ -92,19 +90,18 @@ fn draw_statement(app: &mut App, frame: &mut Frame, area: Rect, focused: bool) {
     let title = Line::from(vec![
         format!(" {} ", p.title).bold(),
         theme::difficulty(p.difficulty),
-        format!(" · {} ", app.g.ws.location(app.idx)).fg(muted()),
+        format!(" · {} ", app.g.ws.location(app.idx)).role(MUTED),
     ]);
     // Clear of the corners and the scrollbar's arrow.
     let title = theme::fit(title, usize::from(area.width.saturating_sub(3)));
     let mut keys = Vec::new();
     if !app.in_run() {
-        keys.extend([" v".fg(accent()), " solution ".fg(muted())]);
+        keys.extend([" v".role(ACCENT), " solution ".role(MUTED)]);
     }
-    keys.extend([" t".fg(accent()), " tests ".fg(muted())]);
-    let block = Block::bordered()
+    keys.extend([" t".role(ACCENT), " tests ".role(MUTED)]);
+    let block = theme::pane(focused)
         .title(title)
-        .title_bottom(Line::from(keys).right_aligned())
-        .border_style(theme::pane_border(focused));
+        .title_bottom(Line::from(keys).right_aligned());
     scrolled(
         frame,
         area,
@@ -118,33 +115,32 @@ fn draw_statement(app: &mut App, frame: &mut Frame, area: Rect, focused: bool) {
 fn draw_code(app: &mut App, frame: &mut Frame, area: Rect, focused: bool, view: InfoView) {
     let (title, file, key, text, offset) = match view {
         InfoView::Tests => (
-            " Tests ".fg(accent()),
+            " Tests ".role(ACCENT),
             TESTS,
             " t",
             app.tests.clone(),
             &mut app.tests_scroll,
         ),
         _ => (
-            " Solution ".fg(star()),
+            " Solution ".role(BEST),
             SOLUTION,
             " v",
             app.solution.clone(),
             &mut app.solution_scroll,
         ),
     };
-    let block = Block::bordered()
+    let block = theme::pane(focused)
         .title(Line::from(vec![
             title.bold(),
-            format!("{file} ").fg(muted()),
+            format!("{file} ").role(MUTED),
         ]))
         .title_bottom(
             Line::from(vec![
-                key.fg(accent()),
-                " back to the statement ".fg(muted()),
+                key.role(ACCENT),
+                " back to the statement ".role(MUTED),
             ])
             .right_aligned(),
-        )
-        .border_style(theme::pane_border(focused));
+        );
     scrolled(frame, area, text, block, offset);
 }
 
@@ -156,35 +152,30 @@ fn draw_hints(app: &mut App, frame: &mut Frame, area: Rect, focused: bool) {
         let n = i + 1;
         match i.cmp(&shown) {
             Ordering::Less => {
-                lines.push(Line::from(format!("💡 Hint {n}").fg(theme::hint()).bold()));
+                lines.push(Line::from(format!("💡 Hint {n}").role(INFO).bold()));
                 lines.extend(hint.lines.iter().cloned());
             }
             Ordering::Equal => {
                 let label = format!("▸ Hint {n}");
                 lines.push(if focused {
                     Line::from(vec![
-                        label.fg(accent()).bold(),
-                        "   Enter to show".fg(muted()),
+                        label.role(ACCENT).bold(),
+                        "   Enter to show".role(MUTED),
                     ])
                 } else {
-                    Line::from(vec![
-                        label.fg(theme::text()),
-                        "   Tab, then Enter".fg(muted()),
-                    ])
+                    Line::from(vec![label.into(), "   Tab, then Enter".role(MUTED)])
                 });
             }
-            Ordering::Greater => lines.push(Line::from(format!("· Hint {n}").fg(muted()))),
+            Ordering::Greater => lines.push(Line::from(format!("· Hint {n}").role(MUTED))),
         }
         lines.push(Line::default());
     }
     if total == 0 {
-        lines.push(Line::from("No hints for this one.".fg(muted()).italic()));
+        lines.push(Line::from("No hints for this one.".role(MUTED).italic()));
     }
-    let block = Block::bordered()
-        .title(Line::from(vec![
-            " Hints ".bold(),
-            format!("{shown}/{total} ").fg(theme::hint()),
-        ]))
-        .border_style(theme::pane_border(focused));
+    let block = theme::pane(focused).title(Line::from(vec![
+        " Hints ".bold(),
+        format!("{shown}/{total} ").role(INFO),
+    ]));
     scrolled(frame, area, Text::from(lines), block, &mut app.hints_scroll);
 }

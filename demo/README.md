@@ -22,9 +22,13 @@ browser, types what a `.tape` file says, and saves frames as PNGs or a GIF.
    [`examples/demo_data.rs`](../examples/demo_data.rs): six weeks of a keen
    user who has solved everything up to *Tree Traversals*, the same every
    time apart from ending yesterday,
-3. runs [`screenshots.tape`](screenshots.tape) once in Catppuccin Mocha
-   (`GAUNTLET_THEME=dark`) and once in Latte (`light`),
-4. runs [`demo.tape`](demo.tape) in Mocha for `demo.gif`.
+3. runs [`screenshots.tape`](screenshots.tape) once in a dark terminal
+   colour scheme (GitHub Dark, into `docs/images/dark/`) and once in a light
+   one (Tango Light, into `docs/images/light/`),
+4. runs [`demo.tape`](demo.tape) in the dark scheme for `demo.gif`.
+
+gauntlet has no themes of its own: it draws in the terminal's named colours,
+so the scheme VHS sets (`Set Theme`) decides how they look, as yours does.
 
 Recordings never touch your own progress: each gets a home directory of its
 own under a temporary directory, with the XDG variables pointing into it, so

@@ -4,14 +4,14 @@
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Style, Stylize};
+use ratatui::style::Stylize;
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{
     Block, Clear, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, Wrap,
 };
 use throbber_widgets_tui::Throbber;
 
-use super::theme::{self, accent, bad, good, kv, muted, star, warn};
+use super::theme::{self, ACCENT, BAD, BEST, GOOD, MUTED, Themed, WARN, kv, tui};
 use super::{App, RunOver, Verdict};
 use crate::core::Split;
 use crate::dirs::show;
@@ -37,7 +37,7 @@ pub fn draw(app: &mut App, frame: &mut Frame, area: Rect) {
                 "p".bold(),
                 " to resume.".into(),
             ]))
-            .style(theme::badge(warn()).not_bold()),
+            .style(theme::badge(WARN).not_bold()),
             banner,
         );
     }
@@ -56,7 +56,7 @@ fn draw_header(app: &App, frame: &mut Frame, area: Rect) {
     let title = Line::from(vec![
         format!(" {} ", p.title).bold(),
         theme::difficulty(p.difficulty),
-        format!(" · {} ", g.ws.location(idx)).fg(muted()),
+        format!(" · {} ", g.ws.location(idx)).role(MUTED),
     ]);
     let title = theme::fit(
         title,
@@ -69,12 +69,12 @@ fn draw_header(app: &App, frame: &mut Frame, area: Rect) {
         // The clock goes last, so nothing moves as it gains a digit.
         match g.db.problem_best(&p.id, Some(state.run)) {
             Some(pb) => {
-                facts.push(format!("best {} (run {})", fmt::secs(pb.secs), pb.run).fg(muted()));
+                facts.push(format!("best {} (run {})", fmt::secs(pb.secs), pb.run).role(MUTED));
             }
-            None => facts.push("no best yet".fg(muted())),
+            None => facts.push("no best yet".role(MUTED)),
         }
         facts.extend([
-            "  ·  on this problem ⏱ ".fg(muted()),
+            "  ·  on this problem ⏱ ".role(MUTED),
             fmt::secs(state.time_on(&p.id).as_secs_f64()).bold(),
         ]);
         let (done, total) = g.run_progress().unwrap_or_default();
@@ -85,21 +85,21 @@ fn draw_header(app: &App, frame: &mut Frame, area: Rect) {
                 state.run,
                 g.ws.scope_title(&state.scope)
             )
-            .fg(muted()),
+            .role(MUTED),
         )
     } else {
         let solves = history.len();
         facts.push(match solves {
-            0 => "never solved".fg(muted()),
+            0 => "never solved".role(MUTED),
             1 => "solved once".into(),
             n => format!("solved {n} times").into(),
         });
         if let Some(r) = g.db.latest_rating(&p.id) {
-            facts.push("  ·  trivial? ".fg(muted()));
-            facts.push(r.label().fg(theme::rating_color(Some(r))));
+            facts.push("  ·  trivial? ".role(MUTED));
+            facts.push(r.label().role(theme::rating(Some(r))));
         }
         if let Some(pb) = g.db.problem_best(&p.id, None) {
-            facts.push(format!("  ·  run best {}", fmt::secs(pb.secs)).fg(muted()));
+            facts.push(format!("  ·  run best {}", fmt::secs(pb.secs)).role(MUTED));
         }
         review_line(app)
     };
@@ -108,28 +108,26 @@ fn draw_header(app: &App, frame: &mut Frame, area: Rect) {
     let file = show(&g.working_file(idx));
     let keys = if app.in_run() {
         [
-            "p".fg(accent()).bold(),
-            " pause  ".fg(muted()),
-            "n".fg(accent()).bold(),
-            " skip".fg(muted()),
+            "p".role(ACCENT).bold(),
+            " pause  ".role(MUTED),
+            "n".role(ACCENT).bold(),
+            " skip".role(MUTED),
         ]
     } else {
         [
-            "i".fg(accent()).bold(),
-            " info  ".fg(muted()),
-            "h".fg(accent()).bold(),
-            " hints".fg(muted()),
+            "i".role(ACCENT).bold(),
+            " info  ".role(MUTED),
+            "h".role(ACCENT).bold(),
+            " hints".role(MUTED),
         ]
     };
-    let mut file = Line::from(theme::fit_start(&file, width).fg(accent()));
+    let mut file = Line::from(theme::fit_start(&file, width).role(ACCENT));
     if file.width() + 3 + keys.iter().map(Span::width).sum::<usize>() <= width {
         file.spans.push("   ".into());
         file.spans.extend(keys);
     }
 
-    let mut block = Block::bordered()
-        .title(title)
-        .border_style(theme::pane_border(false));
+    let mut block = theme::pane(false).title(title);
     if let Some(badge) = badge {
         block = block.title_top(badge.right_aligned());
     }
@@ -145,8 +143,8 @@ fn draw_header(app: &App, frame: &mut Frame, area: Rect) {
 fn review_line(app: &App) -> Line<'static> {
     let g = &*app.g;
     let id = &g.problem(app.idx).id;
-    let key = |k: &'static str| k.fg(accent()).bold();
-    let review = "↻ Review: ".fg(warn()).bold();
+    let key = |k: &'static str| k.role(ACCENT).bold();
+    let review = "↻ Review: ".role(WARN).bold();
     let armed = g.db.completionist_armed(id);
     if let (None, Some(nudge)) = (g.db.review_rating(id), g.db.nudge(id)) {
         return Line::from(if armed {
@@ -167,18 +165,18 @@ fn review_line(app: &App) -> Line<'static> {
             "fresh template. Pass the tests, then rate it again.".into(),
         ]),
         Some(r) if g.db.up_for_review(id) => Line::from(vec![
-            "↻ Review: ".fg(warn()).bold(),
+            "↻ Review: ".role(WARN).bold(),
             "you rated it ".into(),
-            r.label().fg(theme::rating_color(Some(r))),
+            r.label().role(theme::rating(Some(r))),
             ". ".into(),
             key("x"),
             " for a fresh template, solve it again, rate it again.".into(),
         ]),
         Some(r) if g.review => {
             let mut spans = vec![
-                "✓ Reviewed: ".fg(good()).bold(),
+                "✓ Reviewed: ".role(GOOD).bold(),
                 "now ".into(),
-                r.label().fg(theme::rating_color(Some(r))),
+                r.label().role(theme::rating(Some(r))),
             ];
             spans.extend(match g.next_up() {
                 Some(_) => vec![". ".into(), key("u"), " for the next one.".into()],
@@ -193,28 +191,26 @@ fn review_line(app: &App) -> Line<'static> {
 fn draw_output(app: &mut App, frame: &mut Frame, area: Rect) {
     let verdict = match app.verdict {
         None => Span::raw(""),
-        Some(Verdict::Passed(n)) => format!(" ✓ {n} passed ").fg(good()).bold(),
+        Some(Verdict::Passed(n)) => format!(" ✓ {n} passed ").role(GOOD).bold(),
         // Exited early, or ran nothing.
-        Some(Verdict::Failed { failed: 0, .. }) => " ✗ no test result ".fg(bad()).bold(),
+        Some(Verdict::Failed { failed: 0, .. }) => " ✗ no test result ".role(BAD).bold(),
         Some(Verdict::Failed { passed, failed }) => format!(" ✗ {failed} failed, {passed} passed ")
-            .fg(bad())
+            .role(BAD)
             .bold(),
-        Some(Verdict::CompileError) => " ✗ doesn't compile ".fg(bad()).bold(),
-        Some(Verdict::Timeout) => " ✗ timed out ".fg(bad()).bold(),
-        Some(Verdict::NotStarted) => " not started ".fg(warn()).bold(),
-        Some(Verdict::Lint { clean: true }) => " ✓ no notes ".fg(good()).bold(),
-        Some(Verdict::Lint { clean: false }) => " suggestions ".fg(warn()).bold(),
+        Some(Verdict::CompileError) => " ✗ doesn't compile ".role(BAD).bold(),
+        Some(Verdict::Timeout) => " ✗ timed out ".role(BAD).bold(),
+        Some(Verdict::NotStarted) => " not started ".role(WARN).bold(),
+        Some(Verdict::Lint { clean: true }) => " ✓ no notes ".role(GOOD).bold(),
+        Some(Verdict::Lint { clean: false }) => " suggestions ".role(WARN).bold(),
     };
-    let mut block = Block::bordered()
-        .title(Line::from(vec![
-            format!(" {} ", app.output_title).bold(),
-            verdict,
-        ]))
-        .border_style(theme::pane_border(false));
+    let mut block = theme::pane(false).title(Line::from(vec![
+        format!(" {} ", app.output_title).bold(),
+        verdict,
+    ]));
     if let Some(label) = app.busy {
         let throbber = Throbber::default()
             .label(format!("{label}… "))
-            .style(Style::new().fg(accent()))
+            .style(tui(ACCENT))
             .throbber_set(throbber_widgets_tui::BRAILLE_SIX);
         block = block.title_top(throbber.to_line(&app.throbber).right_aligned());
     }
@@ -262,16 +258,16 @@ fn perf_lines(app: &App) -> Vec<Line<'static>> {
                show: fn(u64) -> String,
                off: bool,
                says| {
-        let mut spans = vec![format!(" {label:<8}").fg(muted()), show(mine?).bold()];
+        let mut spans = vec![format!(" {label:<8}").role(MUTED), show(mine?).bold()];
         if let (Some(theirs), Some(ratio)) = (theirs, perf::ratio(mine, theirs)) {
-            let colour = if off { warn() } else { muted() };
+            let colour = if off { WARN } else { MUTED };
             spans.extend([
-                "  reference ".fg(muted()),
+                "  reference ".role(MUTED),
                 show(theirs).into(),
-                format!("  {}", fmt::ratio(ratio)).fg(colour),
+                format!("  {}", fmt::ratio(ratio)).role(colour),
             ]);
             if off {
-                spans.push(format!("  ▲ this {says}").fg(warn()).bold());
+                spans.push(format!("  ▲ this {says}").role(WARN).bold());
             }
         }
         Some(Line::from(spans))
@@ -317,13 +313,13 @@ pub fn nudge_toast(mine: Perf, reference: Option<Perf>) -> Option<Line<'static>>
     };
     let ratio = fmt::ratio(ratio);
     Some(Line::from(vec![
-        "▲ ".fg(warn()),
+        "▲ ".role(WARN),
         format!(
             "{} the reference's {what}: it {}",
             ratio.trim_start(),
             nudge.says()
         )
-        .fg(muted()),
+        .role(MUTED),
     ]))
 }
 
@@ -348,9 +344,8 @@ fn draw_toasts(app: &App, frame: &mut Frame, area: Rect) {
     };
     frame.render_widget(Clear, rect);
     let block = Block::bordered()
-        .title(" Splits ".fg(star()).bold())
-        .border_style(Style::new().fg(star()))
-        .style(Style::new().bg(theme::mantle()));
+        .title(" Splits ".role(BEST).bold())
+        .border_style(tui(BEST));
     frame.render_widget(Paragraph::new(lines).block(block), rect);
 }
 
@@ -359,21 +354,21 @@ fn draw_toasts(app: &App, frame: &mut Frame, area: Rect) {
 pub fn versus(ahead_by: Option<f64>) -> Vec<Span<'static>> {
     match ahead_by {
         Some(a) if a > 0.0 => vec![
-            format!("  {} ", fmt::delta(-a)).fg(good()).bold(),
-            "★ new best".fg(star()),
+            format!("  {} ", fmt::delta(-a)).role(GOOD).bold(),
+            "★ new best".role(BEST),
         ],
         Some(a) => vec![
-            format!("  {} ", fmt::delta(-a)).fg(bad()).bold(),
-            "behind".fg(muted()),
+            format!("  {} ", fmt::delta(-a)).role(BAD).bold(),
+            "behind".role(MUTED),
         ],
-        None => vec!["  first time".fg(muted())],
+        None => vec!["  first time".role(MUTED)],
     }
 }
 
 /// `Pure DSA · Trees  12:03  -0:41 ★ new best`
 pub fn split_line(title: &str, split: &Split) -> Line<'static> {
     let mut spans = vec![
-        "◆ ".fg(star()),
+        "◆ ".role(BEST),
         title.to_string().bold(),
         format!("  {}", fmt::secs(split.secs)).bold(),
     ];
@@ -387,22 +382,22 @@ pub fn draw_rate(idx: usize, app: &App, frame: &mut Frame) {
     let area = theme::popup(frame, 60, 15);
     let mut lines = vec![
         Line::default(),
-        Line::from(vec!["  How much do you agree?".fg(muted())]),
+        Line::from(vec!["  How much do you agree?".role(MUTED)]),
         Line::default(),
         Line::from(format!("  “{}”", Rating::STATEMENT).bold()),
         Line::default(),
     ];
     for r in Rating::ALL {
         lines.push(Line::from(vec![
-            format!("    [{}] ", r.key()).fg(accent()).bold(),
-            r.label().fg(theme::rating_color(Some(r))),
+            format!("    [{}] ", r.key()).role(ACCENT).bold(),
+            r.label().role(theme::rating(Some(r))),
         ]));
     }
     lines.push(Line::default());
-    lines.push(Line::from("  Press 1–5: a rating is required.".fg(muted())));
+    lines.push(Line::from("  Press 1–5: a rating is required.".role(MUTED)));
     let block = Block::bordered()
-        .title(format!(" ✓ Solved: {} ", p.title).fg(good()).bold())
-        .border_style(Style::new().fg(good()));
+        .title(format!(" ✓ Solved: {} ", p.title).role(GOOD).bold())
+        .border_style(tui(GOOD));
     frame.render_widget(Paragraph::new(lines).block(block), area);
 }
 
@@ -413,22 +408,22 @@ pub fn draw_confirm_redo(app: &App, frame: &mut Frame) {
         Line::default(),
         Line::from(vec![
             "  Overwrite ".bold(),
-            file.fg(accent()),
+            file.role(ACCENT),
             " with".bold(),
         ]),
         Line::from("  a fresh template? Your code there is gone (not archived).".bold()),
-        Line::from("  Passing it again counts as another solve, with a rating.".fg(muted())),
+        Line::from("  Passing it again counts as another solve, with a rating.".role(MUTED)),
         Line::default(),
         Line::from(vec![
-            "  [x]".fg(accent()).bold(),
+            "  [x]".role(ACCENT).bold(),
             " redo   ".into(),
-            "any other key".fg(muted()),
+            "any other key".role(MUTED),
             " cancel".into(),
         ]),
     ];
     let block = Block::bordered()
-        .title(" Redo? ".fg(warn()).bold())
-        .border_style(Style::new().fg(warn()));
+        .title(" Redo? ".role(WARN).bold())
+        .border_style(tui(WARN));
     frame.render_widget(Paragraph::new(lines).block(block), area);
 }
 
@@ -445,7 +440,7 @@ pub fn draw_run_over(over: &RunOver, app: &App, frame: &mut Frame) {
             "  Total",
             Line::from(vec![
                 fmt::secs(total).bold(),
-                format!("  over {count} problems").fg(muted()),
+                format!("  over {count} problems").role(MUTED),
             ]),
         ),
     ];
@@ -462,7 +457,7 @@ pub fn draw_run_over(over: &RunOver, app: &App, frame: &mut Frame) {
     ));
     lines.push(Line::default());
     lines.push(Line::from(
-        "  Splits vs your PBs from other runs".fg(muted()),
+        "  Splits vs your PBs from other runs".role(MUTED),
     ));
     let scopes = g.scopes_within(&over.scope);
     let mut shown = 0;
@@ -482,20 +477,20 @@ pub fn draw_run_over(over: &RunOver, app: &App, frame: &mut Frame) {
         shown += 1;
     }
     if shown == 0 {
-        lines.push(Line::from("  (none)".fg(muted())));
+        lines.push(Line::from("  (none)".role(MUTED)));
     }
     lines.push(Line::default());
     lines.push(Line::from(vec![
-        "  Enter".fg(accent()).bold(),
-        " close (back to completionist mode); every run is in ".fg(muted()),
-        "s".fg(accent()).bold(),
-        " Stats".fg(muted()),
+        "  Enter".role(ACCENT).bold(),
+        " close (back to completionist mode); every run is in ".role(MUTED),
+        "s".role(ACCENT).bold(),
+        " Stats".role(MUTED),
     ]));
     let height = u16::try_from(lines.len() + 2).unwrap_or(u16::MAX);
     let area = theme::popup(frame, 72, height);
     let block = Block::bordered()
-        .title(format!(" ★ Run {} complete ", over.run).fg(star()).bold())
-        .border_style(Style::new().fg(star()));
+        .title(format!(" ★ Run {} complete ", over.run).role(BEST).bold())
+        .border_style(tui(BEST));
     frame.render_widget(Paragraph::new(lines).block(block), area);
 }
 
@@ -503,30 +498,30 @@ pub fn draw_run_over(over: &RunOver, app: &App, frame: &mut Frame) {
 pub fn not_started_text(in_run: bool, file: &str) -> Text<'static> {
     let mut lines = vec![
         Line::default(),
-        Line::from("  Not started yet.".fg(warn()).bold()),
+        Line::from("  Not started yet.".role(WARN).bold()),
         Line::default(),
         Line::from(format!(
             "  Open this file in your editor, replace each {SENTINEL}, and save:"
         )),
-        Line::from(vec!["    ".into(), file.to_string().fg(accent())]),
+        Line::from(vec!["    ".into(), file.to_string().role(ACCENT)]),
         Line::from("  The tests run again every time you save."),
         Line::default(),
     ];
     lines.push(if in_run {
         Line::from(vec![
-            "  Read the problem with ".fg(muted()),
-            "i".fg(accent()).bold(),
-            "; stuck? ".fg(muted()),
-            "n".fg(accent()).bold(),
-            " skips it for now.".fg(muted()),
+            "  Read the problem with ".role(MUTED),
+            "i".role(ACCENT).bold(),
+            "; stuck? ".role(MUTED),
+            "n".role(ACCENT).bold(),
+            " skips it for now.".role(MUTED),
         ])
     } else {
         Line::from(vec![
-            "  Read the problem with ".fg(muted()),
-            "i".fg(accent()).bold(),
-            "; stuck? ".fg(muted()),
-            "h".fg(accent()).bold(),
-            " for hints.".fg(muted()),
+            "  Read the problem with ".role(MUTED),
+            "i".role(ACCENT).bold(),
+            "; stuck? ".role(MUTED),
+            "h".role(ACCENT).bold(),
+            " for hints.".role(MUTED),
         ])
     });
     lines.into()

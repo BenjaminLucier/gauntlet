@@ -9,9 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Errors are handled with anyhow instead of color-eyre. An unexpected error
-  still prints its cause chain, now in plain text; a panic in the TUI still
+- Errors are handled with anyhow instead of color-eyre. Every error, expected
+  or not, prints as one `error: …` line with its causes, and exits 1; an
+  unexpected one is also written in full to the log. A panic in the TUI still
   restores the terminal first.
+- Colours follow the terminal's own colour scheme instead of Catppuccin:
+  gauntlet draws in the terminal's named colours, with dim secondary text and
+  reverse-video selection, and no background colours. It no longer asks the
+  terminal for its background, and `GAUNTLET_THEME` is gone. Code in problem
+  statements is highlighted in the same named colours.
+- The progress bars on the Stats pages are drawn as a line.
+- The plain-text commands write their colours through anstream: none when the
+  output isn't a terminal, so piping `gauntlet check` gives plain text.
+  Confirmation prompts go to stderr.
+- `gauntlet check` ends quietly when its output pipe is closed.
 
 ## [0.1.3](https://github.com/BenjaminLucier/gauntlet/compare/v0.1.2...v0.1.3) - 2026-11-27
 

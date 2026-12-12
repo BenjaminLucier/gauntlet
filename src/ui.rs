@@ -1,6 +1,7 @@
 //! Plain-text output for the few commands that run outside the TUI.
 
 use std::fmt::{self, Write as _};
+use std::io::{self, Write as _};
 use std::path::Path;
 use std::time::Duration;
 
@@ -8,32 +9,33 @@ use anyhow::Error;
 
 use crate::problem::{Workspace, relative_path};
 use crate::runner::{Outcome, SENTINEL};
+use crate::tui::theme::{BAD, GOOD, paint};
 
-pub const BOLD: &str = "\x1b[1m";
-pub const RED: Colour = Colour("\x1b[31m");
-pub const GREEN: Colour = Colour("\x1b[32m");
-pub const RESET: &str = "\x1b[0m";
+/// Write a line of a command's result to stdout, through anstream: the theme's styles are dropped
+/// when stdout isn't a terminal or `NO_COLOR` is set. Everything else (prompts, errors) goes to
+/// stderr. A closed pipe comes back as a `BrokenPipe` error, which `main` treats as success.
+macro_rules! outln {
+    ($($arg:tt)*) => {
+        $crate::ui::out(format_args!("{}\n", format_args!($($arg)*)))
+    };
+}
+pub(crate) use outln;
 
-/// A colour's escape code, which writes nothing under [`no_color`].
-pub struct Colour(&'static str);
-
-impl fmt::Display for Colour {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if no_color() {
-            Ok(())
-        } else {
-            f.write_str(self.0)
-        }
-    }
+pub fn out(args: fmt::Arguments<'_>) -> io::Result<()> {
+    let mut stdout = anstream::stdout();
+    stdout.write_fmt(args)?;
+    stdout.flush()
 }
 
-/// <https://no-color.org>: `NO_COLOR` set and not empty means no colour.
-pub fn no_color() -> bool {
-    std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty())
+/// Whether `e` is a write to a closed pipe (`gauntlet check | head`): not an error.
+pub fn is_broken_pipe(e: &Error) -> bool {
+    e.chain()
+        .filter_map(|c| c.downcast_ref::<io::Error>())
+        .any(|e| e.kind() == io::ErrorKind::BrokenPipe)
 }
 
-/// An error that's the user's to fix, not a bug: `main` prints it as one plain line instead of a
-/// report with source locations.
+/// An error that's the user's to fix, not a bug. `main` prints every error as one `error:` line;
+/// only a bug's is also logged in full.
 #[derive(Debug)]
 pub struct UserError(pub String);
 
@@ -51,13 +53,15 @@ pub fn user(msg: impl Into<String>) -> Error {
 
 pub fn render_outcome(outcome: &Outcome, timeout: Duration) -> String {
     match outcome {
-        Outcome::Passed(output) => format!("{output}\n{GREEN}{BOLD}✓ All tests passed!{RESET}\n"),
+        Outcome::Passed(output) => {
+            format!("{output}\n{}\n", paint(GOOD.bold(), "✓ All tests passed!"))
+        }
         Outcome::NotStarted => format!("Not started: the tests hit a {SENTINEL}.\n"),
-        Outcome::Failed(out) => format!("{out}\n{RED}{BOLD}✗ Some tests failed.{RESET}\n"),
-        Outcome::CompileError(err) => format!("{err}\n{RED}{BOLD}✗ Doesn't compile.{RESET}\n"),
+        Outcome::Failed(out) => format!("{out}\n{}\n", paint(BAD, "✗ Some tests failed.")),
+        Outcome::CompileError(err) => format!("{err}\n{}\n", paint(BAD, "✗ Doesn't compile.")),
         Outcome::Timeout(out) => format!(
-            "{out}\n{RED}{BOLD}✗ Timed out after {}s.{RESET}\n",
-            timeout.as_secs()
+            "{out}\n{}\n",
+            paint(BAD, format!("✗ Timed out after {}s.", timeout.as_secs()))
         ),
     }
 }
