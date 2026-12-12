@@ -6,9 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+## [0.2.0](https://github.com/BenjaminLucier/gauntlet/compare/v0.1.3...v0.2.0) - 2026-12-12
+
+### Added
+
+- **Breaking:** Colours come from the terminal's own scheme ([#24](https://github.com/BenjaminLucier/gauntlet/pull/24))
 
 ### Changed
 
+- Replace color-eyre with anyhow ([#17](https://github.com/BenjaminLucier/gauntlet/pull/17))
+- Format with rustfmt defaults and parse arguments with clap ([#18](https://github.com/BenjaminLucier/gauntlet/pull/18))
 - Errors are handled with anyhow instead of color-eyre. Every error, expected
   or not, prints as one `error: …` line with its causes, and exits 1; an
   unexpected one is also written in full to the log. A panic in the TUI still
