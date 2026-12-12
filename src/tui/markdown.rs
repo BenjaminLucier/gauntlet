@@ -108,9 +108,100 @@ const FENCE: &str = "\u{1}";
 const GUTTER: &str = "  \u{2502} ";
 
 /// Render a markdown document. The result owns its text, so it can be cached and drawn every frame
-/// without re-parsing.
+/// without re-parsing. Tables keep their natural width.
 pub fn render(src: &str) -> Text<'static> {
-    let text = tui_markdown::from_str_with_options(src, &Options::new(Sheet));
+    render_with(src, &Options::new(Sheet))
+}
+
+/// Render a markdown document whose tables wrap their cells to fit `width` columns. Render again
+/// when the width changes.
+pub fn render_fitted(src: &str, width: u16) -> Text<'static> {
+    render_with(&unlink_tables(src), &Options::new(Sheet).table_width(width))
+}
+
+/// The document with each link in a table row reduced to its text: tui-markdown prints a link's
+/// URL after its text, which in a narrow cell takes more lines than the rest of the table.
+fn unlink_tables(src: &str) -> String {
+    let labels: Vec<String> = src
+        .lines()
+        .filter_map(|l| l.strip_prefix('[')?.split_once("]:"))
+        .map(|(label, _)| label.to_lowercase())
+        .collect();
+    let mut out = String::with_capacity(src.len());
+    for line in src.split_inclusive('\n') {
+        if line.starts_with('|') {
+            unlink(line, &labels, &mut out);
+        } else {
+            out.push_str(line);
+        }
+    }
+    out
+}
+
+/// Copy `line` to `out`, writing each link (`[text](url)`, `[text][label]`, or `[label]` when
+/// `labels` defines it) as its text. Brackets inside code spans are left alone.
+fn unlink(line: &str, labels: &[String], out: &mut String) {
+    let mut rest = line;
+    while let Some(i) = rest.find(['`', '[']) {
+        out.push_str(&rest[..i]);
+        rest = &rest[i..];
+        if rest.starts_with('`') {
+            // A code span: copy it whole.
+            let end = rest[1..].find('`').map_or(rest.len(), |j| j + 2);
+            out.push_str(&rest[..end]);
+            rest = &rest[end..];
+            continue;
+        }
+        let Some(close) = closing_bracket(rest) else {
+            out.push_str(rest);
+            return;
+        };
+        let text = &rest[1..close];
+        let after = &rest[close + 1..];
+        let (opener, closer) = match after.chars().next() {
+            Some('(') => ('(', ')'),
+            Some('[') => ('[', ']'),
+            _ if labels.contains(&text.to_lowercase()) => {
+                out.push_str(text);
+                rest = after;
+                continue;
+            }
+            _ => {
+                out.push('[');
+                rest = &rest[1..];
+                continue;
+            }
+        };
+        match after[1..].find(closer) {
+            Some(end) if !after[1..=end].contains(opener) => {
+                out.push_str(text);
+                rest = &after[end + 2..];
+            }
+            _ => {
+                out.push('[');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+}
+
+/// The index of the `]` closing the `[` that starts `s`, skipping code spans inside it.
+fn closing_bracket(s: &str) -> Option<usize> {
+    let mut in_code = false;
+    for (i, c) in s.char_indices().skip(1) {
+        match c {
+            '`' => in_code = !in_code,
+            ']' if !in_code => return Some(i),
+            '[' if !in_code => return None,
+            _ => {}
+        }
+    }
+    None
+}
+
+fn render_with(src: &str, options: &Options<Sheet>) -> Text<'static> {
+    let text = tui_markdown::from_str_with_options(src, options);
     let mut lines = Vec::with_capacity(text.lines.len());
     // The highlighter of the code block we're in, if any; `None` inside one that isn't Rust.
     let mut block: Option<Option<Highlighter>> = None;
@@ -245,6 +336,48 @@ mod tests {
     use ratatui::style::{Color, Modifier};
 
     use super::*;
+
+    #[test]
+    fn unlinks_table_rows_only() {
+        let src = "See [map](https://x/map).\n\n| a | b |\n|---|---|\n\
+                   | [`map`], [or](https://x/or) | `&[T]`, [y][z], [plain] |\n\n[`map`]: https://x\n";
+        let out = unlink_tables(src);
+        assert!(out.contains("See [map](https://x/map)."), "{out}");
+        assert!(out.contains("| `map`, or | `&[T]`, y, [plain] |"), "{out}");
+    }
+
+    /// Every problem statement's tables fit the Info pane, down to a narrow terminal, so none wraps
+    /// into a stack of border lines.
+    #[test]
+    fn statement_tables_fit_the_pane() {
+        let readmes = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/content"))
+            .unwrap()
+            .flat_map(|section| std::fs::read_dir(section.unwrap().path()).unwrap())
+            .map(|problem| problem.unwrap().path().join("README.md"))
+            .filter(|readme| readme.exists());
+        let mut tables = 0;
+        for readme in readmes {
+            let src = std::fs::read_to_string(&readme).unwrap();
+            if !src.lines().any(|l| l.starts_with('|')) {
+                continue;
+            }
+            tables += 1;
+            for width in [60_u16, 78, 120] {
+                for line in render_fitted(&src, width).lines {
+                    // A table row starts at the margin with its border; a code line starts
+                    // with the indented gutter.
+                    let text = line.to_string();
+                    let is_table = text.starts_with(['┌', '├', '└', '│']);
+                    assert!(
+                        !is_table || line.width() <= usize::from(width),
+                        "{} at {width}: {line}",
+                        readme.display()
+                    );
+                }
+            }
+        }
+        assert!(tables > 0, "no statement has a table");
+    }
 
     #[test]
     fn hides_markdown_syntax() {

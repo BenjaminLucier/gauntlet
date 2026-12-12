@@ -12,7 +12,7 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, Wrap};
 
 use super::theme::{self, ACCENT, BEST, INFO, MUTED, Themed};
-use super::{App, InfoPane, InfoView};
+use super::{App, InfoPane, InfoView, markdown};
 use crate::problem::{SOLUTION, TESTS};
 
 pub fn draw(app: &mut App, frame: &mut Frame, area: Rect) {
@@ -102,6 +102,11 @@ fn draw_statement(app: &mut App, frame: &mut Frame, area: Rect, focused: bool) {
     let block = theme::pane(focused)
         .title(title)
         .title_bottom(Line::from(keys).right_aligned());
+    let width = block.inner(area).width;
+    if width != app.statement_width {
+        app.statement = markdown::render_fitted(&app.statement_src, width);
+        app.statement_width = width;
+    }
     scrolled(
         frame,
         area,
