@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Records the README's screenshots (docs/images/{mocha,latte}/) and demo
+# Records the README's screenshots (docs/images/{dark,light}/) and demo
 # GIF (docs/images/demo.gif) with VHS, each from a fresh demo history.
 # Needs vhs and the Iosevka font, and ffmpeg (which vhs installs); see
 # demo/README.md.
@@ -20,20 +20,23 @@ export PATH="$root/target/release:$PATH"
 export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
 unset GAUNTLET_CONTENT_DIR GAUNTLET_LOG NO_COLOR
 
-# record TAPE THEME VHS_THEME GAUNTLET_THEME
+# gauntlet has no themes: it draws in the terminal's own colours. Each set is
+# recorded in a terminal colour scheme (VHS's Set Theme), one dark and one
+# light, for the README's <picture> elements.
+# record TAPE SET VHS_THEME
 record() {
   local tape="$tmp/$1-$2.tape" home="$tmp/home-$1-$2"
-  sed -e "s|@OUT@|$out|g" -e "s|@TMP@|$tmp|g" -e "s|@THEME@|$2|g" -e "s|@VHS_THEME@|$3|g" "demo/$1.tape" > "$tape"
+  sed -e "s|@OUT@|$out|g" -e "s|@TMP@|$tmp|g" -e "s|@SET@|$2|g" -e "s|@VHS_THEME@|$3|g" "demo/$1.tape" > "$tape"
   "$root/target/release/examples/demo_data" "$home/.local/share/gauntlet" "$home/.cache/gauntlet"
   mkdir -p "$out/$2"
   echo "recording $1 ($2)"
   HOME="$home" XDG_DATA_HOME="$home/.local/share" XDG_CACHE_HOME="$home/.cache" \
-    XDG_STATE_HOME="$home/.local/state" GAUNTLET_THEME="$4" \
+    XDG_STATE_HOME="$home/.local/state" \
     DEMO_DIR="$root/demo" WORKING_FILE="$home/.local/share/gauntlet/invert_binary_tree.rs" \
     SOLUTION="$root/content/10_trees/02_invert_binary_tree/solution.rs" \
     vhs --quiet "$tape"
 }
 
-record screenshots mocha "Catppuccin Mocha" dark
-record screenshots latte "Catppuccin Latte" light
-record demo mocha "Catppuccin Mocha" dark
+record screenshots dark "GitHub Dark"
+record screenshots light "Builtin Tango Light"
+record demo dark "GitHub Dark"

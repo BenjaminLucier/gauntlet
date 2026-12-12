@@ -1,6 +1,10 @@
 # Welcome to the Gauntlet
 
 [![CI](https://github.com/BenjaminLucier/gauntlet/actions/workflows/ci.yml/badge.svg)](https://github.com/BenjaminLucier/gauntlet/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/gauntlet.svg)](https://crates.io/crates/gauntlet)
+[![GitHub release](https://img.shields.io/github/v/release/BenjaminLucier/gauntlet)](https://github.com/BenjaminLucier/gauntlet/releases/latest)
+[![MSRV](https://img.shields.io/crates/msrv/gauntlet)](https://blog.rust-lang.org/releases/)
+[![License](https://img.shields.io/crates/l/gauntlet.svg)](#license)
 
 128 practice problems that take you from knowing Rust to being fluent in it:
 the standard library you reach for every day, then data structures and
@@ -104,8 +108,8 @@ The header shows its working file,
 `t` for the tests, `h` for hints.
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/latte/info.png">
-  <img alt="The Info page of Invert Binary Tree: the statement and signature, with the first hint revealed" src="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/mocha/info.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/light/info.png">
+  <img alt="The Info page of Invert Binary Tree: the statement and signature, with the first hint revealed" src="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/dark/info.png">
 </picture>
 
 Open the data directory, `~/.local/share/gauntlet` (`%APPDATA%\gauntlet`),
@@ -122,8 +126,8 @@ memory (see [Runtime and memory](#runtime-and-memory)). `u` goes to the next uns
 the list, and `?` shows every key.
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/latte/arena.png">
-  <img alt="The Arena after a pass: 19 tests passed, with their runtime and memory against the reference solution's" src="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/mocha/arena.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/light/arena.png">
+  <img alt="The Arena after a pass: 19 tests passed, with their runtime and memory against the reference solution's" src="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/dark/arena.png">
 </picture>
 
 ## Completionist mode
@@ -145,8 +149,8 @@ passing it again is a new solve. Every solve is kept in the problem's
 history, so you can watch a 1 turn into a 5.
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/latte/problem.png">
-  <img alt="A problem's Stats page: four solves, two of them in runs, rated 2 and then 4 after a redo, with its run times charted" src="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/mocha/problem.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/light/problem.png">
+  <img alt="A problem's Stats page: four solves, two of them in runs, rated 2 and then 4 after a redo, with its run times charted" src="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/dark/problem.png">
 </picture>
 
 ## Review
@@ -210,8 +214,8 @@ PB. Your *sum of best* is each problem's fastest time, added up. Finishing a
 section in a run shows your split against its PB.
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/latte/runs.png">
-  <img alt="Runs and PBs: four finished runs over sections, and the PB and sum of best of each" src="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/mocha/runs.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/light/runs.png">
+  <img alt="Runs and PBs: four finished runs over sections, and the PB and sum of best of each" src="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/dark/runs.png">
 </picture>
 
 Solves in a run count towards completion too. The code you wrote in a run is
@@ -229,8 +233,8 @@ runtime and memory against the reference solution's. `▲` marks a problem
 off the reference's pace. `Enter` opens the selected problem in the Arena.
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/latte/stats.png">
-  <img alt="The Stats overview: progress and streak, ratings, suggested review and recent solves" src="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/mocha/stats.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/light/stats.png">
+  <img alt="The Stats overview: progress and streak, ratings, suggested review and recent solves" src="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/dark/stats.png">
 </picture>
 
 ## Commands
@@ -302,8 +306,11 @@ Only one gauntlet at a time can have a data directory open.
 |------------------------|----------------------------------------------------------------|
 | `GAUNTLET_CONTENT_DIR` | Read the problems from this directory instead of the built-in copy, such as a checkout's `content/`. |
 | `GAUNTLET_LOG`         | `debug` or `trace` to log more.                                |
-| `GAUNTLET_THEME`       | `light` or `dark`: [Catppuccin](https://catppuccin.com) Latte or Mocha, if the guess from your terminal is wrong. |
-| `NO_COLOR`             | Set and not empty: no colour, as [no-color.org](https://no-color.org) asks. Selections show in reverse video, secondary text dimmed. |
+| `NO_COLOR`             | Set and not empty: no colour, as [no-color.org](https://no-color.org) asks. Selections are still reverse video and secondary text dim. |
+
+Colours come from your terminal's colour scheme, light or dark: gauntlet uses
+its named colours (red, green, magenta and so on) and dim text, and never sets
+a background, so there is no theme to choose.
 
 Every status and statistic is derived from `events.jsonl`, an append-only
 log that is easy to analyse with `jq`.
@@ -319,19 +326,6 @@ To uninstall, remove the binary the way you installed it
 delete `~/.local/share/gauntlet`, `~/.cache/gauntlet` and
 `~/.local/state/gauntlet` (on Windows, `%APPDATA%\gauntlet` and
 `%LOCALAPPDATA%\gauntlet`).
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## License
-
-Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
-[MIT license](LICENSE-MIT) at your option.
-
-Unless you explicitly state otherwise, any contribution intentionally submitted
-for inclusion in this project by you, as defined in the Apache-2.0 license,
-shall be dual licensed as above, without any additional terms or conditions.
 
 ## Problems
 
@@ -576,3 +570,17 @@ shall be dual licensed as above, without any additional terms or conditions.
 | [Knuth–Morris–Pratt](content/22_advanced_structures/02_kmp/README.md) | Medium |
 
 <!-- problems:end -->
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
+[MIT license](LICENSE-MIT) at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally
+submitted for inclusion in this project by you, as defined in the
+Apache-2.0 license, shall be dual licensed as above, without any additional
+terms or conditions.

@@ -24,7 +24,7 @@ mod arena;
 mod info;
 mod markdown;
 mod stats;
-mod theme;
+pub mod theme;
 
 use std::collections::HashSet;
 use std::fs;
@@ -40,7 +40,7 @@ use ratatui::crossterm::event::{
     self, Event as TermEvent, KeyCode, KeyEvent, KeyEventKind, KeyModifiers,
 };
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Color, Style, Stylize};
+use ratatui::style::{Style, Stylize};
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{
     Block, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, TableState, Tabs,
@@ -56,7 +56,7 @@ use crate::perf::{Perf, Reference};
 use crate::runner::{self, Cancel, Code, Env, Lint, Outcome, RunResult};
 use crate::store::Rating;
 use crate::toolchain;
-use theme::{Background, accent, muted, star};
+use theme::{ACCENT, BAD, BEST, GOOD, MUTED, Themed, WARN, tui};
 
 /// Editors often write a file several times per save.
 const DEBOUNCE: Duration = Duration::from_millis(150);
@@ -205,7 +205,7 @@ pub struct App<'g> {
     throbber: ThrobberState,
 
     /// A note in the top bar: (text, colour, when).
-    notice: Option<(String, Color, Instant)>,
+    notice: Option<(String, anstyle::Style, Instant)>,
     /// Run solves and splits, shown for a while in the arena.
     toasts: Vec<(Line<'static>, Instant)>,
     /// Problems whose reference solution this session has set out to measure.
@@ -272,8 +272,6 @@ pub fn run(g: &mut Gauntlet, tab: Tab) -> Result<()> {
         notify::RecursiveMode::Recursive,
     )?;
 
-    // Ask the terminal for its colours before the input thread owns stdin.
-    theme::init(Background::detect());
     let input_tx = tx.clone();
     thread::spawn(move || {
         while let Ok(ev) = event::read() {
@@ -285,9 +283,8 @@ pub fn run(g: &mut Gauntlet, tab: Tab) -> Result<()> {
 
     let mut app = App::new(g, tx, tab);
     app.start()?;
-    let mut terminal = ratatui::init();
-    let result = app.run(&mut terminal, &rx);
-    ratatui::restore();
+    // Sets up the terminal, and restores it however the closure ends: an error or a panic too.
+    let result = ratatui::run(|terminal| app.run(terminal, &rx));
     app.stop_workers();
     result
 }
@@ -400,8 +397,8 @@ impl<'g> App<'g> {
         self.toasts.retain(|&(_, at)| now - at < TOAST_FOR);
     }
 
-    fn note(&mut self, text: impl Into<String>, colour: Color) {
-        self.notice = Some((text.into(), colour, Instant::now()));
+    fn note(&mut self, text: impl Into<String>, role: anstyle::Style) {
+        self.notice = Some((text.into(), role, Instant::now()));
     }
 
     // ── problems ───────────────────────────────────────────────────────────
@@ -587,7 +584,7 @@ impl<'g> App<'g> {
                 if let Err(e) = &result
                     && e.to_string() == toolchain::CLIPPY_MISSING
                 {
-                    self.note(toolchain::CLIPPY_MISSING, theme::warn());
+                    self.note(toolchain::CLIPPY_MISSING, WARN);
                     return Ok(());
                 }
                 self.output_title = "Clippy";
@@ -596,11 +593,7 @@ impl<'g> App<'g> {
                     Ok(lint) if lint.clean => {
                         self.output = Text::from(vec![
                             Line::default(),
-                            Line::from(
-                                "  ✓ Clippy has no notes on your code."
-                                    .fg(theme::good())
-                                    .bold(),
-                            ),
+                            Line::from("  ✓ Clippy has no notes on your code.".role(GOOD).bold()),
                         ]);
                         self.verdict = Some(Verdict::Lint { clean: true });
                     }
@@ -608,7 +601,7 @@ impl<'g> App<'g> {
                         self.output = ansi(&lint.output);
                         self.verdict = Some(Verdict::Lint { clean: false });
                     }
-                    Err(e) => self.output = Text::from(e.to_string().fg(theme::bad())),
+                    Err(e) => self.output = Text::from(e.to_string().role(BAD)),
                 }
             }
             Msg::Measured { id, result } => {
@@ -629,7 +622,7 @@ impl<'g> App<'g> {
         let run = match result {
             Ok(run) => run,
             Err(e) => {
-                self.output = Text::from(format!("Couldn't run the tests: {e}").fg(theme::bad()));
+                self.output = Text::from(format!("Couldn't run the tests: {e}").role(BAD));
                 return Ok(());
             }
         };
@@ -670,7 +663,7 @@ impl<'g> App<'g> {
                     .idx_of(&problem)
                     .map_or(problem.clone(), |i| self.g.problem(i).title.clone());
                 let mut line = vec![
-                    "✓ ".fg(theme::good()).bold(),
+                    "✓ ".role(GOOD).bold(),
                     title.bold(),
                     format!("  {}", fmt::secs(secs)).bold(),
                 ];
@@ -828,27 +821,27 @@ impl<'g> App<'g> {
                     } else {
                         "▶ clock running"
                     },
-                    star(),
+                    BEST,
                 );
             }
             KeyCode::Char('n') => {
                 let before = self.idx;
                 if let Some(next) = self.g.skip()? {
                     if next == before {
-                        self.note("Nothing to skip to: this is the last problem", muted());
+                        self.note("Nothing to skip to: this is the last problem", MUTED);
                     } else {
                         self.note(
                             format!(
                                 "Skipped {}: back of the queue",
                                 self.g.problem(before).title
                             ),
-                            muted(),
+                            MUTED,
                         );
                         self.open(next)?;
                     }
                 }
             }
-            KeyCode::Char('h' | 'v') => self.note("No hints or solutions in a run", theme::warn()),
+            KeyCode::Char('h' | 'v') => self.note("No hints or solutions in a run", WARN),
             KeyCode::Char('x' | 'u') => {}
             _ => match self.tab {
                 Tab::Arena => self.arena_key(code)?,
@@ -909,7 +902,7 @@ impl<'g> App<'g> {
                     } else {
                         "Everything in view is solved"
                     };
-                    self.note(done, theme::good());
+                    self.note(done, GOOD);
                     None
                 }
             }
@@ -1027,7 +1020,7 @@ impl<'g> App<'g> {
         if !self.in_run() && idx != self.idx && self.g.view.contains(&idx) {
             self.open(idx)?;
         } else if !self.in_run() && !self.g.view.contains(&idx) {
-            self.note("That problem isn't in this session's scope", muted());
+            self.note("That problem isn't in this session's scope", MUTED);
             return Ok(());
         }
         self.tab = Tab::Arena;
@@ -1039,7 +1032,7 @@ impl<'g> App<'g> {
         self.open(self.idx)?;
         self.note(
             "↻ Fresh template: your next pass counts as another solve",
-            star(),
+            BEST,
         );
         Ok(())
     }
@@ -1047,7 +1040,6 @@ impl<'g> App<'g> {
     // ── drawing ────────────────────────────────────────────────────────────
 
     fn draw(&mut self, frame: &mut Frame) {
-        frame.render_widget(Block::new().style(theme::canvas()), frame.area());
         let [top, body, footer] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Fill(1),
@@ -1073,9 +1065,6 @@ impl<'g> App<'g> {
         if let Some(Popup::Help(offset)) = &mut self.popup {
             draw_help(in_run, frame, offset);
         }
-        if theme::no_color() {
-            theme::monochrome(frame.buffer_mut());
-        }
     }
 
     /// The right of the top bar, in order of priority: the first part is always shown, each later
@@ -1088,7 +1077,7 @@ impl<'g> App<'g> {
                 g.db.solved_count(&g.scope_ids(crate::db::ALL)),
                 g.ws.problems.len(),
             );
-            let mut first = vec![fmt::count(solved, total).bold(), " solved ".fg(muted())];
+            let mut first = vec![fmt::count(solved, total).bold(), " solved ".role(MUTED)];
             if g.review {
                 let left = g
                     .view
@@ -1099,42 +1088,42 @@ impl<'g> App<'g> {
                     0..0,
                     [
                         fmt::count(left, g.view.len()).bold(),
-                        " to review · ".fg(muted()),
+                        " to review · ".role(MUTED),
                     ],
                 );
-                first.push(Span::styled(" REVIEW ", theme::badge(accent())));
+                first.push(Span::styled(" REVIEW ", theme::badge(ACCENT)));
             } else {
-                first.push(" GAUNTLET ".fg(accent()).bold());
+                first.push(" GAUNTLET ".role(ACCENT).bold());
             }
             let mut parts = vec![Line::from(first)];
             let streak = g.streak();
             if streak > 0 {
-                parts.push(Line::from(format!("{streak}-day streak").fg(muted())));
+                parts.push(Line::from(format!("{streak}-day streak").role(MUTED)));
             }
             return parts;
         };
         let (done, total) = g.run_progress().unwrap_or_default();
         let (icon, clock) = if state.paused {
-            ("⏸", theme::badge(theme::warn()))
+            ("⏸", theme::badge(WARN))
         } else {
             ("⏱", Style::new().bold())
         };
         let first = Line::from(vec![
             Span::styled(format!("{icon} {:>8} ", fmt::hms(state.total())), clock),
-            Span::styled(format!(" RUN {} ", state.run), theme::badge(star())),
+            Span::styled(format!(" RUN {} ", state.run), theme::badge(BEST)),
         ]);
-        let progress = Line::from(vec![fmt::count(done, total).bold(), " solved".fg(muted())]);
+        let progress = Line::from(vec![fmt::count(done, total).bold(), " solved".role(MUTED)]);
         let on = state.time_on(&state.current).as_secs_f64();
         let mut this = vec![
             format!("{:>8}", fmt::secs(on)).bold(),
-            " on this".fg(muted()),
+            " on this".role(MUTED),
         ];
         match g.db.problem_best(&state.current, Some(state.run)) {
             Some(pb) => {
-                let colour = if on > pb.secs { theme::bad() } else { muted() };
-                this.push(format!(" / best {}", fmt::secs(pb.secs)).fg(colour));
+                let colour = if on > pb.secs { BAD } else { MUTED };
+                this.push(format!(" / best {}", fmt::secs(pb.secs)).role(colour));
             }
-            None => this.push(" / no best yet".fg(muted())),
+            None => this.push(" / no best yet".role(MUTED)),
         }
         vec![first, progress, Line::from(this)]
     }
@@ -1153,14 +1142,14 @@ impl<'g> App<'g> {
         let notice = self
             .notice
             .as_ref()
-            .map(|(text, colour, _)| Line::from(text.clone().fg(*colour).bold()));
+            .map(|(text, role, _)| Line::from(text.clone().role(*role).bold()));
         // A notice wants its text and a gap either side.
         let wanted = notice.as_ref().map_or(0, |n| n.width() + 3);
         let mut parts = self.status().into_iter();
         let mut status = parts.next().unwrap_or_default();
         for part in parts {
             let mut wider = part;
-            wider.spans.push(" · ".fg(muted()));
+            wider.spans.push(" · ".role(MUTED));
             wider.spans.extend(status.spans.iter().cloned());
             if wider.width() + wanted > room {
                 break;
@@ -1179,8 +1168,8 @@ impl<'g> App<'g> {
         frame.render_widget(
             Tabs::new(titles)
                 .select(self.tab.index())
-                .style(Style::new().fg(muted()))
-                .highlight_style(theme::badge(accent()))
+                .style(tui(MUTED))
+                .highlight_style(theme::badge(ACCENT))
                 .divider(" ")
                 .padding(" ", " "),
             tabs,
@@ -1196,11 +1185,11 @@ impl<'g> App<'g> {
     /// Key hints, most useful first, as many as fit; `? help` is always at the right, since it
     /// leads to the rest.
     fn draw_footer(&self, frame: &mut Frame, area: Rect) {
-        let help = Line::from(vec!["?".fg(accent()).bold(), " help ".fg(muted())]);
+        let help = Line::from(vec!["?".role(ACCENT).bold(), " help ".role(MUTED)]);
         let room = usize::from(area.width).saturating_sub(help.width());
         let mut hints = Line::from(" ");
         for &(k, what) in self.footer_keys() {
-            let hint = [k.fg(accent()).bold(), format!(" {what}   ").fg(muted())];
+            let hint = [k.role(ACCENT).bold(), format!(" {what}   ").role(MUTED)];
             if hints.width() + hint.iter().map(Span::width).sum::<usize>() > room {
                 break;
             }
@@ -1346,20 +1335,26 @@ fn ansi(s: &str) -> Text<'static> {
     // iTerm2, VS Code) starts with `ESC ( B`, "select the ASCII character set". That's a no-op
     // here, but ansi-to-tui would show `(B`.
     let s = s.replace("\x1b(B", "");
-    theme::recolor(s.into_text().unwrap_or_else(|_| Text::from(s.clone())))
+    // The child's own colours: named ANSI colours, which the terminal maps. Without colour, only
+    // the effects stay.
+    let mut text = s.into_text().unwrap_or_else(|_| Text::from(s.clone()));
+    if theme::no_color() {
+        for span in text.lines.iter_mut().flat_map(|l| l.spans.iter_mut()) {
+            span.style.fg = None;
+            span.style.bg = None;
+        }
+    }
+    text
 }
 
 /// Every key, in a popup that scrolls when the terminal is too short for it.
 #[expect(clippy::too_many_lines, reason = "one table of every key")]
 fn draw_help(in_run: bool, frame: &mut Frame, offset: &mut u16) {
-    let section = |s: &str| Line::from(format!(" {s}").bold().fg(accent()));
+    let section = |s: &str| Line::from(format!(" {s}").bold().role(ACCENT));
     let key = |k: &str, what: &str| {
-        Line::from(vec![
-            format!("   {k:<16}").fg(theme::text()).bold(),
-            what.to_string().fg(theme::subtext()),
-        ])
+        Line::from(vec![format!("   {k:<16}").bold(), what.to_string().into()])
     };
-    let note = |s: &str| Line::from(format!("   {s}").fg(muted()));
+    let note = |s: &str| Line::from(format!("   {s}").role(MUTED));
     let mut lines = vec![
         section("Everywhere"),
         key("a · i · s", "Arena · Info · Stats"),
@@ -1446,9 +1441,9 @@ fn draw_help(in_run: bool, frame: &mut Frame, offset: &mut u16) {
         " ↑ j k PgUp PgDn scroll · any other key closes ".to_string()
     };
     let block = Block::bordered()
-        .title(" Help ".fg(accent()).bold())
-        .title_bottom(Line::from(hint.fg(muted())).right_aligned())
-        .border_style(Style::new().fg(accent()));
+        .title(" Help ".role(ACCENT).bold())
+        .title_bottom(Line::from(hint.role(MUTED)).right_aligned())
+        .border_style(tui(ACCENT));
     frame.render_widget(paragraph.scroll((*offset, 0)).block(block), area);
     if max > 0 {
         let mut state = ScrollbarState::new(usize::from(max)).position(usize::from(*offset));
@@ -1473,7 +1468,6 @@ pub fn snapshot(tab: Tab, width: u16, height: u16, keys: &str, run: bool) -> Res
     }
     fs::create_dir_all(g.ws.data_dir())?;
     let (tx, rx) = mpsc::channel();
-    theme::init(Background::detect());
     let mut app = App::new(&mut g, tx, tab);
     app.start()?;
     let settle = |app: &mut App, rx: &Receiver<Msg>| -> Result<()> {
@@ -1524,7 +1518,7 @@ mod tests {
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
     use ratatui::buffer::Buffer;
-    use ratatui::style::Modifier;
+    use ratatui::style::{Color, Modifier};
 
     use super::*;
     use crate::problem::Workspace;
@@ -1534,13 +1528,20 @@ mod tests {
 
     #[test]
     fn terminfo_sgr0_leaves_no_charset_escape_behind() {
-        let text = ansi("test a ... \x1b[32mok\x1b(B\x1b[m\n");
+        // libtest's `ok` in green, reset with `sgr0`.
+        let green = anstyle::AnsiColor::Green.on_default();
+        let text = ansi(&format!("test a ... {green}ok\x1b(B{green:#}\n"));
         let shown: String = text.lines[0]
             .spans
             .iter()
             .map(|s| s.content.as_ref())
             .collect();
         assert_eq!(shown, "test a ... ok");
+        // The child's colour passes through as the named colour it is.
+        let ok = text.lines[0].spans.iter().find(|s| s.content == "ok");
+        if !theme::no_color() {
+            assert_eq!(ok.and_then(|s| s.style.fg), Some(Color::Green));
+        }
     }
 
     fn load(s: &Scratch, run: bool) -> Gauntlet {
@@ -1694,7 +1695,7 @@ mod tests {
             let mut g = load(&s, run);
             let (tx, _rx) = mpsc::channel();
             let mut app = App::new(&mut g, tx, Tab::Arena);
-            app.note("Skipped Construct Binary Tree from Preorder and Inorder Traversal: back of the queue", muted());
+            app.note("Skipped Construct Binary Tree from Preorder and Inorder Traversal: back of the queue", MUTED);
             let rows = screen(&mut app, 80, 24);
             assert!(
                 rows[0].starts_with(" Arena   Info   Stats  Skipped Construct"),
@@ -1712,7 +1713,7 @@ mod tests {
                 rows[0]
             );
             // A short one leaves the rest of the status be.
-            app.note("⏸ paused", muted());
+            app.note("⏸ paused", MUTED);
             let rows = screen(&mut app, 80, 24);
             assert!(
                 rows[0].contains("⏸ paused  ") && !rows[0].contains('…'),
@@ -1988,18 +1989,30 @@ mod tests {
     }
 
     #[test]
-    fn without_colour_selection_and_secondary_text_still_show() {
+    fn colours_pass_through_and_selection_is_reverse_video() {
         let s = sample("tui-mono");
         let mut g = load(&s, false);
         let (tx, _rx) = mpsc::channel();
         let mut app = App::new(&mut g, tx, Tab::Stats);
-        let mut buffer = draw(&mut app, 80, 24);
-        theme::monochrome(&mut buffer);
+        let buffer = draw(&mut app, 80, 24);
+        // Only the terminal's named colours, and never a background.
+        let named = |c: Color| {
+            matches!(
+                c,
+                Color::Reset
+                    | Color::Red
+                    | Color::Green
+                    | Color::Yellow
+                    | Color::Blue
+                    | Color::Magenta
+                    | Color::Cyan
+            )
+        };
         assert!(
             buffer
                 .content
                 .iter()
-                .all(|c| c.fg == Color::Reset && c.bg == Color::Reset)
+                .all(|c| named(c.fg) && c.bg == Color::Reset)
         );
         let modifier = |x, y| buffer[(x, y)].modifier;
         // The active tab, the tree's selection (★ Overview), a footer label.

@@ -7,14 +7,15 @@ use jiff::tz::TimeZone;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Style, Stylize};
-use ratatui::symbols::Marker;
+use ratatui::symbols::{self, Marker};
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{
-    Axis, Block, Chart, Dataset, Gauge, GraphType, Padding, Paragraph, Row, Table, TableState, Wrap,
+    Axis, Block, Chart, Dataset, GraphType, LineGauge, Padding, Paragraph, Row, Table, TableState,
+    Wrap,
 };
 use tui_tree_widget::{Tree, TreeItem};
 
-use super::theme::{self, accent, bad, dim, good, kv, muted, star, warn};
+use super::theme::{self, ACCENT, BAD, BEST, GOOD, MUTED, Themed, WARN, kv, tui};
 use super::{App, StatsPane};
 use crate::core::{Gauntlet, Status};
 use crate::db::{ALL, RunStatus, Solve};
@@ -69,11 +70,9 @@ fn section_item(
         " ".repeat(width.saturating_sub(label.width() + count.len()))
             .into(),
     );
-    label.spans.push(count.fg(if solved == idxs.len() {
-        good()
-    } else {
-        muted()
-    }));
+    label
+        .spans
+        .push(count.role(if solved == idxs.len() { GOOD } else { MUTED }));
     let children = idxs.iter().map(|&i| leaf(g, i, width)).collect();
     TreeItem::new(id, label, children).expect("tree ids are unique among siblings")
 }
@@ -81,7 +80,7 @@ fn section_item(
 /// A problem's status, or `▲` if it's solved and your best is off the reference's pace.
 fn icon(g: &Gauntlet, i: usize) -> Span<'static> {
     match g.db.nudge(&g.problem(i).id) {
-        Some(_) => "▲".fg(warn()),
+        Some(_) => "▲".role(WARN),
         None => theme::status_icon(g.status(i)),
     }
 }
@@ -142,11 +141,7 @@ struct Details<'a> {
 impl Details<'_> {
     fn render(&mut self, frame: &mut Frame, table: Table<'_>, title: &str, area: Rect) {
         let table = table
-            .block(
-                Block::bordered()
-                    .title(format!(" {title} ").bold())
-                    .border_style(theme::pane_border(self.focused)),
-            )
+            .block(theme::pane(self.focused).title(format!(" {title} ").bold()))
             .row_highlight_style(if self.focused {
                 theme::selected(true)
             } else {
@@ -163,11 +158,7 @@ pub fn draw(app: &mut App, frame: &mut Frame, area: Rect) {
     let tree_focused = app.stats_focus == StatsPane::Tree;
     let tree = Tree::new(&items)
         .expect("identifiers are unique")
-        .block(
-            Block::bordered()
-                .title(" Problems ".bold())
-                .border_style(theme::pane_border(tree_focused)),
-        )
+        .block(theme::pane(tree_focused).title(" Problems ".bold()))
         .highlight_style(theme::selected(tree_focused))
         .highlight_symbol("");
     frame.render_stateful_widget(tree, left, &mut app.tree);
@@ -216,13 +207,11 @@ pub fn draw(app: &mut App, frame: &mut Frame, area: Rect) {
 }
 
 fn panel(title: &str) -> Block<'static> {
-    Block::bordered()
-        .title(format!(" {title} ").bold())
-        .border_style(theme::pane_border(false))
+    theme::pane(false).title(format!(" {title} ").bold())
 }
 
 fn opt_secs(s: Option<f64>) -> Span<'static> {
-    s.map_or_else(|| "—".fg(muted()), |s| fmt::secs(s).bold())
+    s.map_or_else(|| "—".role(MUTED), |s| fmt::secs(s).bold())
 }
 
 // ───────────────────────────────────────────────────────────── overview ──
@@ -270,9 +259,11 @@ fn overview(
     let title = format!("Everything · {streak}-day streak");
     #[expect(clippy::cast_precision_loss, reason = "problem counts are small")]
     frame.render_widget(
-        Gauge::default()
+        LineGauge::default()
             .block(panel(&title))
-            .gauge_style(Style::new().fg(good()).bg(theme::surface()))
+            .filled_style(tui(GOOD))
+            .unfilled_style(tui(MUTED))
+            .filled_symbol(symbols::line::THICK_HORIZONTAL)
             .ratio(solved as f64 / total.max(1) as f64)
             .label(format!("{} solved", fmt::count(solved, total))),
         gauge,
@@ -322,7 +313,7 @@ fn overview(
         widths.insert(0, Constraint::Length(17));
         header.insert(0, "When");
     }
-    let table = Table::new(rows, widths).header(Row::new(header).style(dim()));
+    let table = Table::new(rows, widths).header(Row::new(header).style(tui(MUTED)));
     let title = if latest.is_empty() {
         "Recent solves: none yet"
     } else {
@@ -349,10 +340,10 @@ fn draw_review(g: &Gauntlet, up: &[usize], frame: &mut Frame, area: Rect, review
         .map(|&i| {
             let p = g.problem(i);
             let why = match (g.db.review_rating(&p.id), g.db.nudge(&p.id)) {
-                (Some(r), _) => r.label().fg(theme::rating_color(Some(r))),
-                (None, Some(n)) if n.slower && n.hungrier => "▲ faster, leaner".fg(warn()),
-                (None, Some(n)) if n.slower => "▲ could be faster".fg(warn()),
-                _ => "▲ could be leaner".fg(warn()),
+                (Some(r), _) => r.label().role(theme::rating(Some(r))),
+                (None, Some(n)) if n.slower && n.hungrier => "▲ faster, leaner".role(WARN),
+                (None, Some(n)) if n.slower => "▲ could be faster".role(WARN),
+                _ => "▲ could be leaner".role(WARN),
             };
             let last = g.db.history(&p.id).last().map(|s| {
                 s.at.to_zoned_datetime(TimeZone::system())
@@ -365,7 +356,7 @@ fn draw_review(g: &Gauntlet, up: &[usize], frame: &mut Frame, area: Rect, review
                 Line::from(last.unwrap_or_default()),
             ];
             if wide {
-                cells.insert(1, Line::from(g.ws.section_of(p).title.clone().fg(muted())));
+                cells.insert(1, Line::from(g.ws.section_of(p).title.clone().role(MUTED)));
             }
             Row::new(cells)
         })
@@ -388,14 +379,14 @@ fn draw_review(g: &Gauntlet, up: &[usize], frame: &mut Frame, area: Rect, review
         ];
         (widths, vec!["Problem", "Why", "Solved"])
     };
-    let table = Table::new(rows, widths).header(Row::new(header).style(dim()));
+    let table = Table::new(rows, widths).header(Row::new(header).style(tui(MUTED)));
     let title = format!("Suggested review ({}): gauntlet review", up.len());
     review.render(frame, table, &title, area);
 }
 
 fn no_review() -> Paragraph<'static> {
     let text = "Nothing rated 1–2 or off the reference's pace. Rate honestly and the hard ones show up here.";
-    Paragraph::new(text.fg(muted())).wrap(Wrap { trim: true })
+    Paragraph::new(text.role(MUTED)).wrap(Wrap { trim: true })
 }
 
 /// How many problems have each latest rating, as bars.
@@ -411,14 +402,14 @@ fn draw_ratings(g: &Gauntlet, frame: &mut Frame, area: Rect) {
         let n = dist[usize::from(r.value() - 1)];
         let len = (n * bar_room).div_ceil(max);
         lines.push(Line::from(vec![
-            format!(" {} {:<18}", r.key(), r.label()).fg(theme::subtext()),
-            "█".repeat(len).fg(theme::rating_color(Some(*r))),
+            format!(" {} {:<18}", r.key(), r.label()).into(),
+            "█".repeat(len).role(theme::rating(Some(*r))),
             format!(" {n}").bold(),
         ]));
     }
     let rated: usize = dist.iter().sum();
     lines.push(Line::default());
-    lines.push(Line::from(format!(" {rated} problem(s) rated").fg(muted())));
+    lines.push(Line::from(format!(" {rated} problem(s) rated").role(MUTED)));
     frame.render_widget(Paragraph::new(lines), inner);
 }
 
@@ -439,7 +430,7 @@ fn rating_counts(dist: [usize; 5]) -> Vec<Span<'static>> {
         .flat_map(|(k, n)| {
             let r = Rating::ALL[k];
             [
-                format!("{}", r.key()).fg(theme::rating_color(Some(r))),
+                format!("{}", r.key()).role(theme::rating(Some(r))),
                 format!(":{n}  ").into(),
             ]
         })
@@ -452,19 +443,19 @@ fn solve_result(g: &Gauntlet, s: &Solve) -> Line<'static> {
         (Some(run), secs) => {
             let mut spans = vec![
                 fmt::secs(secs.unwrap_or(0.0)).bold(),
-                format!(" run {run}").fg(muted()),
+                format!(" run {run}").role(MUTED),
             ];
             if !g.db.counts_for_runs(s) {
-                spans.push(" (deleted run)".fg(bad()));
+                spans.push(" (deleted run)".role(BAD));
             }
             Line::from(spans)
         }
         (None, _) => match s.rating {
             Some(r) => Line::from(vec![
                 format!("{} ", r.value()).bold(),
-                r.label().fg(theme::rating_color(Some(r))),
+                r.label().role(theme::rating(Some(r))),
             ]),
-            None => Line::from("unrated".fg(muted())),
+            None => Line::from("unrated".role(MUTED)),
         },
     }
 }
@@ -501,9 +492,11 @@ fn section(
 
     #[expect(clippy::cast_precision_loss, reason = "problem counts are small")]
     frame.render_widget(
-        Gauge::default()
+        LineGauge::default()
             .block(panel(&g.ws.scope_title(scope)))
-            .gauge_style(Style::new().fg(good()).bg(theme::surface()))
+            .filled_style(tui(GOOD))
+            .unfilled_style(tui(MUTED))
+            .filled_symbol(symbols::line::THICK_HORIZONTAL)
             .ratio(solved as f64 / idxs.len().max(1) as f64)
             .label(format!("{} solved", fmt::count(solved, idxs.len()))),
         gauge,
@@ -564,8 +557,8 @@ fn section(
                 Line::from(icon(g, i)),
                 theme::fit(Line::from(p.title.clone()), title_width),
                 Line::from(rating.map_or_else(
-                    || "—".fg(muted()),
-                    |r| r.label().fg(theme::rating_color(Some(r))),
+                    || "—".role(MUTED),
+                    |r| r.label().role(theme::rating(Some(r))),
                 )),
                 Line::from(opt_secs(g.db.problem_best(&p.id, None).map(|pb| pb.secs))),
             ];
@@ -589,7 +582,7 @@ fn section(
         widths.insert(4, Constraint::Length(6));
         header.insert(4, "Solves");
     }
-    let table = Table::new(rows, widths).header(Row::new(header).style(dim()));
+    let table = Table::new(rows, widths).header(Row::new(header).style(tui(MUTED)));
     let title = if least_trivial_first {
         "Problems · least trivial first"
     } else {
@@ -602,17 +595,17 @@ fn section(
 fn pb_line(g: &Gauntlet, scope: &str) -> Line<'static> {
     match g.scope_pb(scope) {
         Some(pb) => Line::from(vec![
-            fmt::secs(pb.secs).fg(star()).bold(),
-            format!(" run {}", pb.run).fg(muted()),
+            fmt::secs(pb.secs).role(BEST).bold(),
+            format!(" run {}", pb.run).role(MUTED),
         ]),
-        None => Line::from("—".fg(muted())),
+        None => Line::from("—".role(MUTED)),
     }
 }
 
 fn sum_of_best_line(sob: crate::db::SumOfBest) -> Line<'static> {
     let mut spans = vec![fmt::secs(sob.secs).bold()];
     if sob.missing > 0 {
-        spans.push(format!(" ({} untimed)", sob.missing).fg(muted()));
+        spans.push(format!(" ({} untimed)", sob.missing).role(MUTED));
     }
     Line::from(spans)
 }
@@ -636,27 +629,26 @@ fn problem(g: &Gauntlet, idx: usize, frame: &mut Frame, area: Rect, details: &mu
     let title = Line::from(vec![
         format!(" {} ", p.title).bold(),
         theme::difficulty(p.difficulty),
-        format!(" · {} ", g.ws.location(idx)).fg(muted()),
+        format!(" · {} ", g.ws.location(idx)).role(MUTED),
     ]);
     let badge = Line::from(vec![theme::status_badge(g.status(idx)), " ".into()]);
     let title = theme::fit(
         title,
         usize::from(area.width.saturating_sub(3)).saturating_sub(badge.width()),
     );
-    let mut block = Block::bordered()
+    let mut block = theme::pane(false)
         .title(title)
-        .title_top(badge.right_aligned())
-        .border_style(theme::pane_border(false));
+        .title_top(badge.right_aligned());
     let reference = g.db.reference(&p.id);
     let best = g.db.best(&p.id);
     if let Some(nudge) = g.db.nudge(&p.id) {
         block = block.title_bottom(
-            Line::from(format!(" ▲ {} ", nudge.says()).fg(warn()).bold()).right_aligned(),
+            Line::from(format!(" ▲ {} ", nudge.says()).role(WARN).bold()).right_aligned(),
         );
     }
     let hint = Line::from(vec![
-        " Enter".fg(accent()),
-        " to open it in the arena".fg(muted()),
+        " Enter".role(ACCENT),
+        " to open it in the arena".role(MUTED),
     ]);
     frame.render_widget(Paragraph::new(hint).block(block), header);
 
@@ -678,8 +670,8 @@ fn problem(g: &Gauntlet, idx: usize, frame: &mut Frame, area: Rect, details: &mu
         kv(
             "Trivial?",
             latest.map_or_else(
-                || "—".fg(muted()),
-                |r| r.label().fg(theme::rating_color(Some(r))),
+                || "—".role(MUTED),
+                |r| r.label().role(theme::rating(Some(r))),
             ),
         ),
         kv("Run best", pb_of(g.db.problem_best(&p.id, None))),
@@ -687,13 +679,13 @@ fn problem(g: &Gauntlet, idx: usize, frame: &mut Frame, area: Rect, details: &mu
             "First solved",
             history
                 .first()
-                .map_or_else(|| "never".fg(muted()), |s| fmt::local(s.at).into()),
+                .map_or_else(|| "never".role(MUTED), |s| fmt::local(s.at).into()),
         ),
         kv(
             "Last solved",
             history
                 .last()
-                .map_or_else(|| "never".fg(muted()), |s| fmt::local(s.at).into()),
+                .map_or_else(|| "never".role(MUTED), |s| fmt::local(s.at).into()),
         ),
     ];
     let nudge = reference
@@ -749,7 +741,7 @@ fn problem(g: &Gauntlet, idx: usize, frame: &mut Frame, area: Rect, details: &mu
             let off = reference.and_then(|r| Nudge::of(s.perf, r)).is_some();
             let mut tests = Line::from(s.perf.ms.map(fmt::runtime).unwrap_or_default());
             if off {
-                tests.spans.push(" ▲".fg(warn()));
+                tests.spans.push(" ▲".role(WARN));
             }
             let mut cells = vec![
                 Line::from(format!("#{}", n + 1)),
@@ -761,7 +753,7 @@ fn problem(g: &Gauntlet, idx: usize, frame: &mut Frame, area: Rect, details: &mu
                 cells.insert(
                     2,
                     Line::from(if s.is_run() {
-                        "run".fg(star())
+                        "run".role(BEST)
                     } else {
                         "completionist".into()
                     }),
@@ -786,7 +778,7 @@ fn problem(g: &Gauntlet, idx: usize, frame: &mut Frame, area: Rect, details: &mu
         widths.push(Constraint::Length(6));
         header.push("Memory");
     }
-    let table = Table::new(rows, widths).header(Row::new(header).style(dim()));
+    let table = Table::new(rows, widths).header(Row::new(header).style(tui(MUTED)));
     let title = if history.is_empty() {
         "Solves: none yet"
     } else {
@@ -807,15 +799,15 @@ fn versus(
     let mut spans = vec![show(mine?).bold()];
     if let Some(ratio) = perf::ratio(mine, theirs) {
         spans.push(
-            format!(" · {} the ref", fmt::ratio(ratio).trim_start()).fg(if off {
-                warn()
+            format!(" · {} the ref", fmt::ratio(ratio).trim_start()).role(if off {
+                WARN
             } else {
-                muted()
+                MUTED
             }),
         );
     }
     if off {
-        spans.push(" ▲".fg(warn()));
+        spans.push(" ▲".role(WARN));
     }
     Some(kv(label, Line::from(spans)))
 }
@@ -824,9 +816,9 @@ fn pb_of(pb: Option<crate::db::Pb>) -> Line<'static> {
     match pb {
         Some(pb) => Line::from(vec![
             fmt::secs(pb.secs).bold(),
-            format!(" run {}", pb.run).fg(muted()),
+            format!(" run {}", pb.run).role(MUTED),
         ]),
-        None => Line::from("—".fg(muted())),
+        None => Line::from("—".role(MUTED)),
     }
 }
 
@@ -836,7 +828,7 @@ fn run_times(frame: &mut Frame, area: Rect, points: &[(f64, f64)], top: f64, top
     if points.is_empty() {
         let text = Text::from(vec![
             Line::default(),
-            Line::from("  Nothing to plot yet.".fg(muted())),
+            Line::from("  Nothing to plot yet.".role(MUTED)),
         ]);
         frame.render_widget(Paragraph::new(text).block(panel(title)), area);
         return;
@@ -868,12 +860,12 @@ fn run_times(frame: &mut Frame, area: Rect, points: &[(f64, f64)], top: f64, top
         Dataset::default()
             .graph_type(GraphType::Line)
             .marker(Marker::Braille)
-            .style(Style::new().fg(theme::border()))
+            .style(tui(MUTED))
             .data(points),
         Dataset::default()
             .graph_type(GraphType::Scatter)
             .marker(Marker::Dot)
-            .style(Style::new().fg(accent()))
+            .style(tui(ACCENT))
             .data(points),
     ];
     let chart = Chart::new(datasets)
@@ -882,13 +874,13 @@ fn run_times(frame: &mut Frame, area: Rect, points: &[(f64, f64)], top: f64, top
             Axis::default()
                 .bounds([x0, x1])
                 .labels([day(x0), day(x1)])
-                .style(dim()),
+                .style(tui(MUTED)),
         )
         .y_axis(
             Axis::default()
                 .bounds([0.0, top])
                 .labels(["0:00", top_label])
-                .style(dim()),
+                .style(tui(MUTED)),
         );
     frame.render_widget(chart, area);
 }
@@ -926,10 +918,10 @@ fn runs(g: &Gauntlet, frame: &mut Frame, area: Rect, details: &mut Details) {
                 splits.push(format!("{} {}", g.ws.scope_title(&scope), fmt::secs(t)).into());
                 if let Some(pb) = pb {
                     let d = t - pb.secs;
-                    splits.push(format!(" {}", fmt::delta(d)).fg(if d < 0.0 {
-                        good()
+                    splits.push(format!(" {}", fmt::delta(d)).role(if d < 0.0 {
+                        GOOD
                     } else {
-                        bad()
+                        BAD
                     }));
                 }
                 splits.push("   ".into());
@@ -941,14 +933,14 @@ fn runs(g: &Gauntlet, frame: &mut Frame, area: Rect, details: &mut Details) {
                 "Progress",
                 Line::from(vec![
                     fmt::count(done, total).bold(),
-                    " solved · ⏱ ".fg(muted()),
+                    " solved · ⏱ ".role(MUTED),
                     fmt::hms(state.total()).bold(),
                 ]),
             ),
             kv(
                 "Current",
                 Line::from(vec![
-                    format!("{:>8}", fmt::clock(state.time_on(&state.current))).fg(muted()),
+                    format!("{:>8}", fmt::clock(state.time_on(&state.current))).role(MUTED),
                     "  ".into(),
                     current_title.into(),
                 ]),
@@ -956,7 +948,7 @@ fn runs(g: &Gauntlet, frame: &mut Frame, area: Rect, details: &mut Details) {
             kv(
                 "Splits",
                 if splits.is_empty() {
-                    Line::from("none yet".fg(muted()))
+                    Line::from("none yet".role(MUTED))
                 } else {
                     Line::from(splits)
                 },
@@ -967,7 +959,7 @@ fn runs(g: &Gauntlet, frame: &mut Frame, area: Rect, details: &mut Details) {
                 } else {
                     "  gauntlet run  resumes it"
                 }
-                .fg(accent()),
+                .role(ACCENT),
             ),
         ];
         let width = usize::from(current.width.saturating_sub(2));
@@ -989,15 +981,15 @@ fn runs(g: &Gauntlet, frame: &mut Frame, area: Rect, details: &mut Details) {
             let live_state = live.filter(|s| s.run == r.id);
             let (status, total) = match (r.status(), live_state) {
                 (RunStatus::InProgress, Some(s)) => (
-                    format!("in progress {}/{}", r.solved(), r.problems.len()).fg(warn()),
+                    format!("in progress {}/{}", r.solved(), r.problems.len()).role(WARN),
                     fmt::clock(s.total()),
                 ),
                 (RunStatus::InProgress, None) => (
-                    format!("in progress {}/{}", r.solved(), r.problems.len()).fg(warn()),
+                    format!("in progress {}/{}", r.solved(), r.problems.len()).role(WARN),
                     fmt::secs(r.total()),
                 ),
-                (RunStatus::Finished, _) => ("finished".fg(good()), fmt::secs(r.total())),
-                (RunStatus::Deleted, _) => ("deleted".fg(bad()), fmt::secs(r.total())),
+                (RunStatus::Finished, _) => ("finished".role(GOOD), fmt::secs(r.total())),
+                (RunStatus::Deleted, _) => ("deleted".role(BAD), fmt::secs(r.total())),
             };
             let mut cells = vec![
                 Line::from(r.id.to_string()),
@@ -1033,7 +1025,7 @@ fn runs(g: &Gauntlet, frame: &mut Frame, area: Rect, details: &mut Details) {
         header.insert(1, "Started");
     }
     let table = Table::new(rows, widths)
-        .header(Row::new(header).style(dim()))
+        .header(Row::new(header).style(tui(MUTED)))
         .block(panel(&title));
     frame.render_widget(table, list);
 
@@ -1054,11 +1046,11 @@ fn runs(g: &Gauntlet, frame: &mut Frame, area: Rect, details: &mut Details) {
                 _ => format!("  {}", g.ws.scope_title(scope)),
             };
             let sob = if sob.missing == g.scope_ids(scope).len() {
-                Line::from("—".fg(muted()))
+                Line::from("—".role(MUTED))
             } else if sob.missing > 0 {
                 Line::from(vec![
                     fmt::secs(sob.secs).into(),
-                    format!(" ({} untimed)", sob.missing).fg(muted()),
+                    format!(" ({} untimed)", sob.missing).role(MUTED),
                 ])
             } else {
                 Line::from(fmt::secs(sob.secs))
@@ -1074,7 +1066,7 @@ fn runs(g: &Gauntlet, frame: &mut Frame, area: Rect, details: &mut Details) {
             Constraint::Length(21),
         ],
     )
-    .header(Row::new(["Scope", "PB", "Sum of best"]).style(dim()));
+    .header(Row::new(["Scope", "PB", "Sum of best"]).style(tui(MUTED)));
     details.render(frame, table, "Personal bests (scopes with run times)", pbs);
 }
 

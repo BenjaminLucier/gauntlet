@@ -932,8 +932,9 @@ mod tests {
     fn counts_from_summary_line() {
         let plain = "running 3 tests\ntest result: FAILED. 2 passed; 1 failed; 0 ignored;";
         assert_eq!(parse_counts(plain), (2, 1));
-        let colored = "test result: \x1b[32mok\x1b[0m. 17 passed; 0 failed; 0 ignored";
-        assert_eq!(parse_counts(colored), (17, 0));
+        let green = anstyle::AnsiColor::Green.on_default();
+        let colored = format!("test result: {green}ok{green:#}. 17 passed; 0 failed; 0 ignored");
+        assert_eq!(parse_counts(&colored), (17, 0));
         assert_eq!(parse_counts("error: could not compile"), (0, 0));
     }
 
