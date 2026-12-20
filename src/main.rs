@@ -5,6 +5,7 @@ mod core;
 mod db;
 mod dirs;
 mod fmt;
+mod memory;
 mod perf;
 mod problem;
 mod run;
@@ -26,7 +27,6 @@ use crate::core::Gauntlet;
 use crate::dirs::{Dirs, show};
 use crate::problem::{REQUIRED_FILES, SOLUTION, TEMPLATE, Workspace};
 use crate::runner::{Code, Outcome, SENTINEL};
-use crate::store::Rating;
 use crate::tui::theme::{self, BAD, GOOD, HEADING, paint};
 use crate::ui::{UserError, is_broken_pipe, outln, render_index, render_outcome, user};
 
@@ -70,8 +70,8 @@ USAGE:
                                  or a problem (gauntlet three_sum); a part of one name
                                  works too (gauntlet pointers)
   gauntlet review [scope]        completionist mode over the problems up for review: those
-                                 you last rated 1 or 2 (not trivial), hardest and least
-                                 recently solved first, then those whose best solution is
+                                 you're likely to be forgetting, the least likely to be
+                                 remembered first, then those whose best solution is
                                  well off the reference solution's runtime or memory
   gauntlet run [scope]           start a timed run over scope (default: everything), e.g.
                                  gauntlet run two_pointers, or resume the run in progress
@@ -121,8 +121,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Completionist mode over the problems up for review: those you last rated 1 or 2, then those
-    /// whose best solution is well off the reference solution's runtime or memory.
+    /// Completionist mode over the problems up for review: those you're likely to be forgetting, then
+    /// those whose best solution is well off the reference solution's runtime or memory.
     Review {
         /// A section or problem; a part of one name works too.
         scope: Option<String>,
@@ -288,9 +288,8 @@ fn review(
         None => String::new(),
     };
     outln!(
-        "Nothing to review{within}: review brings back the problems whose latest rating is 1 or 2 on \"{}\", \
-         and those whose best solution is well off the reference solution's runtime or memory",
-        Rating::STATEMENT
+        "Nothing to review{within}: review brings back the problems you're likely to be forgetting, \
+         and those whose best solution is well off the reference solution's runtime or memory"
     )?;
     Ok(true)
 }
@@ -589,7 +588,6 @@ fn write_readme_index(dirs: &Dirs) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::perf::Perf;
     use crate::problem::tests::sample;
 
     fn parse(args: &[&str]) -> Result<Cli, clap::Error> {
@@ -641,12 +639,9 @@ mod tests {
         };
         assert!(review(load(None), None, |_| panic!("opened the TUI")).unwrap());
 
-        // Rated 1: up for review, but not in the stack section.
-        let mut g = load(None);
-        let dup = g.idx_of("dup").unwrap();
-        g.open(dup).unwrap();
-        g.record_pass(dup, Perf::default()).unwrap();
-        g.rate(dup, Rating::new(1).unwrap()).unwrap();
+        // Solved long ago: up for review, but not in the stack section.
+        s.solved_in("2020-01-01", &[("dup", 4)]);
+        let dup = load(None).idx_of("dup").unwrap();
         assert!(
             review(load(Some("stack")), Some("stack"), |_| panic!(
                 "opened the TUI"

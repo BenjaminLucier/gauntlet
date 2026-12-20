@@ -2,7 +2,7 @@
 //! solve, and the run clock.
 //!
 //! * **Completionist** (default): work through problems in `<data>/<slug>.rs`; each solve asks for
-//!   a rating. `gauntlet review` narrows it to the problems up for review (latest rating 1 or 2).
+//!   a rating. `gauntlet review` narrows it to the problems up for review.
 //! * **Run** (`gauntlet run`): a timed pass over a scope in fresh files under `<data>/runs/<run>/`,
 //!   kept after the run; no hints, solutions or ratings.
 
@@ -133,10 +133,15 @@ impl Gauntlet {
     pub fn review_order(&self, idxs: &[usize]) -> Vec<usize> {
         let problem_ids: Vec<&str> = idxs.iter().map(|&i| self.problem(i).id.as_str()).collect();
         self.db
-            .review_order(&problem_ids)
+            .review_order(&problem_ids, Timestamp::now())
             .into_iter()
             .filter_map(|id| self.idx_of(id))
             .collect()
+    }
+
+    pub fn up_for_review(&self, idx: usize) -> bool {
+        self.db
+            .up_for_review(&self.problem(idx).id, Timestamp::now())
     }
 
     pub fn with_workspace(ws: Workspace) -> Result<Gauntlet> {
@@ -284,6 +289,18 @@ impl Gauntlet {
         self.record(Event::Redo { problem })
     }
 
+    /// The reference solution is on screen. Returns whether that makes the next solve one that isn't
+    /// from memory, when it wasn't already.
+    pub fn reveal(&mut self, idx: usize) -> Result<bool> {
+        let id = &self.problem(idx).id;
+        if self.in_run() || !self.db.completionist_armed(id) || self.db.revealed(id) {
+            return Ok(false);
+        }
+        let problem = id.clone();
+        self.record(Event::Revealed { problem })?;
+        Ok(true)
+    }
+
     fn compute_touched(&self, idx: usize) -> bool {
         let p = self.problem(idx);
         let path = self.ws.attempt(p);
@@ -312,11 +329,7 @@ impl Gauntlet {
             return self.current();
         }
         if self.review {
-            return self
-                .view
-                .iter()
-                .copied()
-                .find(|&i| self.db.up_for_review(&self.problem(i).id));
+            return self.view.iter().copied().find(|&i| self.up_for_review(i));
         }
         self.view
             .iter()
@@ -876,29 +889,27 @@ mod tests {
     }
 
     #[test]
-    fn review_narrows_to_low_ratings_and_redo_re_rates() {
+    fn review_narrows_to_what_is_due_and_redo_reschedules() {
         let s = sample("core-review");
         let mut g = load(&s);
         g.narrow_to_review(None).unwrap();
-        assert!(g.view.is_empty(), "nothing rated yet");
+        assert!(g.view.is_empty(), "nothing solved yet");
 
+        s.solved_in(
+            "2020-01-01",
+            &[("option", 4), ("two_sum", 1), ("min_stack", 3)],
+        );
         let mut g = load(&s);
         let [option, dup, two, min] =
             ["option", "dup", "two_sum", "min_stack"].map(|id| g.idx_of(id).unwrap());
-        for (i, r) in [(option, 2), (dup, 5), (two, 1), (min, 2)] {
-            g.open(i).unwrap();
-            assert_eq!(
-                g.record_pass(i, Perf::default()).unwrap(),
-                Some(Solved::Completionist)
-            );
-            g.rate(i, Rating::new(r).unwrap()).unwrap();
-        }
-        let mut g = load(&s);
+        g.open(dup).unwrap();
+        g.record_pass(dup, Perf::default()).unwrap();
+        g.rate(dup, Rating::new(1).unwrap()).unwrap();
         g.narrow_to_review(None).unwrap();
         assert_eq!(
             g.view,
             [two, option, min],
-            "lowest rating, then least recently solved"
+            "least likely to be remembered first, and not what was just solved"
         );
         assert_eq!(g.next_up(), Some(two));
         let mut arrays = load(&s);
@@ -908,6 +919,7 @@ mod tests {
 
         // Already solved: passing again is nothing until a redo.
         assert_eq!(g.record_pass(two, Perf::default()).unwrap(), None);
+        assert!(g.up_for_review(two));
         g.redo(two).unwrap();
         assert_eq!(
             g.record_pass(two, Perf::default()).unwrap(),
@@ -920,6 +932,25 @@ mod tests {
         let mut g = load(&s);
         g.narrow_to_review(None).unwrap();
         assert_eq!(g.view, [option, min]);
+    }
+
+    #[test]
+    fn the_solution_is_revealed_once_per_solve_and_only_before_it() {
+        let s = sample("core-reveal");
+        let mut g = load(&s);
+        let dup = g.idx_of("dup").unwrap();
+        g.open(dup).unwrap();
+        assert!(g.reveal(dup).unwrap());
+        assert!(!g.reveal(dup).unwrap(), "already counted");
+        let mut g = load(&s);
+        assert!(!g.reveal(dup).unwrap(), "nor after a restart");
+        g.record_pass(dup, Perf::default()).unwrap();
+        g.rate(dup, Rating::new(5).unwrap()).unwrap();
+        assert!(!g.reveal(dup).unwrap(), "comparing after a solve is free");
+        g.redo(dup).unwrap();
+        assert!(g.reveal(dup).unwrap());
+        g.start_or_resume_run(Some("arrays")).unwrap();
+        assert!(!g.reveal(dup).unwrap(), "a run has no solution to open");
     }
 
     #[test]

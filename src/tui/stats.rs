@@ -345,6 +345,7 @@ fn draw_review(g: &Gauntlet, up: &[usize], frame: &mut Frame, area: Rect, review
         return;
     }
     review.rows.extend(up);
+    let now = Timestamp::now();
     // Narrow: no section, and a shorter date.
     let wide = area.width.saturating_sub(2) >= 70;
     let date = if wide { "%Y-%m-%d" } else { "%b %-d" };
@@ -352,8 +353,9 @@ fn draw_review(g: &Gauntlet, up: &[usize], frame: &mut Frame, area: Rect, review
         .iter()
         .map(|&i| {
             let p = g.problem(i);
-            let why = match (g.db.review_rating(&p.id), g.db.nudge(&p.id)) {
-                (Some(r), _) => r.label().role(theme::rating(Some(r))),
+            let due = g.db.memory(&p.id).filter(|m| m.is_due(now));
+            let why = match (due, g.db.nudge(&p.id)) {
+                (Some(m), _) => format!("{} recall", fmt::percent(m.recall(now))).into(),
                 (None, Some(n)) if n.slower && n.hungrier => "▲ faster, leaner".role(WARN),
                 (None, Some(n)) if n.slower => "▲ could be faster".role(WARN),
                 _ => "▲ could be leaner".role(WARN),
@@ -398,7 +400,8 @@ fn draw_review(g: &Gauntlet, up: &[usize], frame: &mut Frame, area: Rect, review
 }
 
 fn no_review() -> Paragraph<'static> {
-    let text = "Nothing rated 1–2 or off the reference's pace. Rate honestly and the hard ones show up here.";
+    let text = "Nothing due or off the reference's pace. Problems show up here as you're likely to be \
+                forgetting them, sooner the lower you rate them.";
     Paragraph::new(text.role(MUTED)).wrap(Wrap { trim: true })
 }
 
@@ -634,7 +637,7 @@ fn problem(g: &Gauntlet, idx: usize, frame: &mut Frame, area: Rect, details: &mu
     let history = g.db.history(&p.id);
     let [header, middle, list] = Layout::vertical([
         Constraint::Length(3),
-        Constraint::Length(12),
+        Constraint::Length(13),
         Constraint::Fill(1),
     ])
     .areas(area);
@@ -685,6 +688,16 @@ fn problem(g: &Gauntlet, idx: usize, frame: &mut Frame, area: Rect, details: &mu
             latest.map_or_else(
                 || "—".role(MUTED),
                 |r| r.label().role(theme::rating(Some(r))),
+            ),
+        ),
+        kv(
+            "Recall",
+            g.db.memory(&p.id).map_or_else(
+                || "—".role(MUTED),
+                |m| {
+                    let now = Timestamp::now();
+                    format!("{} · {}", fmt::percent(m.recall(now)), fmt::due(m.due, now)).into()
+                },
             ),
         ),
         kv("Run best", pb_of(g.db.problem_best(&p.id, None))),
@@ -1116,13 +1129,15 @@ mod tests {
     #[test]
     fn the_overview_fits_suggested_review_and_recent_solves_at_any_size() {
         let s = sample("stats-overview");
+        s.solved_in(
+            "2020-01-01",
+            &[("option", 1), ("dup", 2), ("two_sum", 5), ("min_stack", 1)],
+        );
         let mut g = Gauntlet::with_workspace(Workspace::discover_in(&s.0).unwrap()).unwrap();
-        for (id, r) in [("option", 1), ("dup", 2), ("two_sum", 5), ("min_stack", 1)] {
-            let i = g.idx_of(id).unwrap();
-            g.open(i).unwrap();
-            g.record_pass(i, Perf::default()).unwrap();
-            g.rate(i, Rating::new(r).unwrap()).unwrap();
-        }
+        let two = g.idx_of("two_sum").unwrap();
+        g.redo(two).unwrap();
+        g.record_pass(two, Perf::default()).unwrap();
+        g.rate(two, Rating::new(5).unwrap()).unwrap();
         let (tx, _rx) = mpsc::channel();
         let mut app = App::new(&mut g, tx, Tab::Stats);
         for (w, h) in [(80, 24), (100, 30), (160, 50)] {

@@ -5,6 +5,7 @@
 //! {"at":"2026-11-11T17:11:41Z","kind":"solved","problem":"three_sum","test_ms":842,"peak_bytes":42991616}
 //! {"at":"2026-11-11T17:11:49Z","kind":"rated","problem":"three_sum","rating":4}
 //! {"at":"2026-11-11T18:02:10Z","kind":"redo","problem":"three_sum"}
+//! {"at":"2026-11-11T18:05:30Z","kind":"revealed","problem":"three_sum"}
 //! {"at":"2026-11-12T09:00:00Z","kind":"run_started","run":1,"scope":"two_pointers","problems":["two_sum_ii","three_sum"]}
 //! {"at":"2026-11-12T09:04:10Z","kind":"solved","problem":"two_sum_ii","run":1,"secs":250.0,"test_ms":95,"peak_bytes":3014656}
 //! {"at":"2026-11-12T09:09:30Z","kind":"solved","problem":"three_sum","run":1,"secs":318.5,"test_ms":231,"peak_bytes":12812288}
@@ -105,6 +106,9 @@ pub enum Event {
     /// The completionist working file was reset to the template: the next completionist pass is a
     /// new solve.
     Redo { problem: String },
+    /// The reference solution was opened while the next completionist pass would be a new solve: that
+    /// solve isn't from memory.
+    Revealed { problem: String },
     /// A pass that wasn't a new solve beat the problem's best runtime or memory: the measurements
     /// of the better solution.
     Improved {
@@ -321,6 +325,17 @@ mod tests {
         assert_eq!(
             at("2026-11-12T09:09:30.123456789Z"),
             whole + jiff::SignedDuration::from_nanos(123_456_789)
+        );
+    }
+
+    #[test]
+    fn a_reveal_round_trips() {
+        let e = round_trip(r#"{"at":"2026-11-11T17:11:41Z","kind":"revealed","problem":"a"}"#);
+        assert_eq!(
+            e.event,
+            Event::Revealed {
+                problem: "a".into()
+            }
         );
     }
 

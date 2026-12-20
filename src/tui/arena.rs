@@ -2,6 +2,7 @@
 //! and memory against the reference solution's. Also the popups that follow a solve: the rating,
 //! and the end of a run.
 
+use jiff::Timestamp;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Stylize;
@@ -138,45 +139,46 @@ fn draw_header(app: &App, frame: &mut Frame, area: Rect) {
     );
 }
 
-/// What to do next with a problem up for review (rated 1–2, or off the reference's pace), or with
-/// one a review session has seen re-rated since.
+/// What to do next with a problem up for review (due, or off the reference's pace), or with one a
+/// review session has seen solved since.
 fn review_line(app: &App) -> Line<'static> {
     let g = &*app.g;
     let id = &g.problem(app.idx).id;
+    let now = Timestamp::now();
     let key = |k: &'static str| k.role(ACCENT).bold();
     let review = "↻ Review: ".role(WARN).bold();
     let armed = g.db.completionist_armed(id);
-    if let (None, Some(nudge)) = (g.db.review_rating(id), g.db.nudge(id)) {
+    let memory = g.db.memory(id);
+    if let Some(memory) = memory.filter(|m| m.is_due(now)) {
         return Line::from(if armed {
             vec![
                 review,
-                format!("fresh template. Your best solution {}.", nudge.says()).into(),
+                "fresh template. Pass the tests, then rate it again.".into(),
             ]
         } else {
             vec![
                 review,
-                format!("your best solution {}. Improve it and save.", nudge.says()).into(),
+                format!("{} recall. ", fmt::percent(memory.recall(now))).into(),
+                key("x"),
+                " for a fresh template, solve it again, rate it again.".into(),
             ]
         });
     }
-    match g.db.latest_rating(id) {
-        Some(_) if g.db.up_for_review(id) && armed => Line::from(vec![
+    if let Some(nudge) = g.db.nudge(id) {
+        return Line::from(vec![
             review,
-            "fresh template. Pass the tests, then rate it again.".into(),
-        ]),
-        Some(r) if g.db.up_for_review(id) => Line::from(vec![
-            "↻ Review: ".role(WARN).bold(),
-            "you rated it ".into(),
-            r.label().role(theme::rating(Some(r))),
-            ". ".into(),
-            key("x"),
-            " for a fresh template, solve it again, rate it again.".into(),
-        ]),
-        Some(r) if g.review => {
+            if armed {
+                format!("fresh template. Your best solution {}.", nudge.says()).into()
+            } else {
+                format!("your best solution {}. Improve it and save.", nudge.says()).into()
+            },
+        ]);
+    }
+    match memory {
+        Some(memory) if g.review => {
             let mut spans = vec![
                 "✓ Reviewed: ".role(GOOD).bold(),
-                "now ".into(),
-                r.label().role(theme::rating(Some(r))),
+                fmt::due(memory.due, now).into(),
             ];
             spans.extend(match g.next_up() {
                 Some(_) => vec![". ".into(), key("u"), " for the next one.".into()],
