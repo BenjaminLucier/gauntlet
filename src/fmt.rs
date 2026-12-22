@@ -74,6 +74,22 @@ pub fn local(dt: Timestamp) -> String {
         .to_string()
 }
 
+/// `84%`, from 0 to 1.
+pub fn percent(p: f32) -> String {
+    format!("{:.0}%", p * 100.0)
+}
+
+/// Until `due`: `due now`, `due in 14 h`, `due in 5 d`.
+pub fn due(due: Timestamp, now: Timestamp) -> String {
+    let hours = due.duration_since(now).as_hours();
+    match hours {
+        _ if due <= now => "due now".into(),
+        0 => "due in 1 h".into(),
+        1..48 => format!("due in {hours} h"),
+        _ => format!("due in {} d", hours / 24),
+    }
+}
+
 /// Seconds as a stopwatch reading: `4:12`.
 pub fn secs(s: f64) -> String {
     clock(Duration::from_secs_f64(s.max(0.0)))
@@ -88,6 +104,18 @@ pub fn delta(behind_by: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn due_in_hours_then_days() {
+        let now = Timestamp::constant(1_790_000_000, 0);
+        let shown = |mins| due(now + jiff::SignedDuration::from_mins(mins), now);
+        assert_eq!(shown(-5), "due now");
+        assert_eq!(shown(0), "due now");
+        assert_eq!(shown(20), "due in 1 h");
+        assert_eq!(shown(14 * 60 + 20), "due in 14 h");
+        assert_eq!(shown(48 * 60), "due in 2 d");
+        assert_eq!(shown(5 * 24 * 60 + 60), "due in 5 d");
+    }
 
     #[test]
     fn formats() {

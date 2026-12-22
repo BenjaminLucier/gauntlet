@@ -8,7 +8,7 @@
 //! The directories are what gauntlet would use as `$XDG_DATA_HOME/gauntlet` and
 //! `$XDG_CACHE_HOME/gauntlet`. The history is the same on every run, apart from ending yesterday:
 //! every problem up to *Tree Traversals* solved and rated, a streak at the end, a problem redone
-//! and rated higher, a few rated hard enough to come back for review, one well off the reference's
+//! and rated higher, a few rated hard, one well off the reference's
 //! pace, and four finished runs over sections, two of them over the same one. Working files and run
 //! files hold the reference solutions.
 //!
@@ -43,7 +43,7 @@ const DAYS: u64 = 42;
 const STREAK: u64 = 9;
 const MB: u64 = 1 << 20;
 
-/// Latest ratings that put a problem up for review.
+/// Rated hard: these come back for review soonest.
 const HARD: &[(&str, u8)] = &[
     ("trapping_rain_water", 2),
     ("lru_cache", 2),

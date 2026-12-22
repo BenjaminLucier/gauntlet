@@ -13,15 +13,12 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
+use crate::memory::{Grade, Memory};
 use crate::perf::{Nudge, Perf};
 use crate::store::{Entry, Event, Rating};
 
 /// The scope that means every problem.
 pub const ALL: &str = "all";
-
-/// A problem is up for review while its latest rating is at most this: 1 or 2, you didn't find it
-/// trivial. Or while your best solution is off the reference's pace ([`Nudge`]).
-pub const REVIEW_AT_MOST: u8 = 2;
 
 /// One solve of a problem, in either mode.
 #[derive(Clone, Debug, PartialEq)]
@@ -33,11 +30,23 @@ pub struct Solve {
     pub secs: Option<f64>,
     /// Completionist only; `None` until rated.
     pub rating: Option<Rating>,
+    /// The reference solution was opened before it.
+    pub revealed: bool,
     /// How its tests ran.
     pub perf: Perf,
 }
 
 impl Solve {
+    /// `None` until it's rated. A run has no hints and no solution to open, so its solves are from
+    /// memory.
+    fn grade(&self) -> Option<Grade> {
+        if self.is_run() {
+            return Some(Grade::Good);
+        }
+        let rated = Grade::from(self.rating?);
+        Some(if self.revealed { Grade::Again } else { rated })
+    }
+
     pub fn is_run(&self) -> bool {
         self.run.is_some()
     }
@@ -105,6 +114,9 @@ pub struct Db {
     runs: BTreeMap<u32, Run>,
     /// Problems redone since their latest completionist solve.
     redone: HashSet<String>,
+    /// Problems whose reference solution was opened since their latest completionist solve.
+    revealed: HashSet<String>,
+    memories: HashMap<String, Memory>,
     /// The best measurements of passes that weren't new solves, by problem.
     improved: HashMap<String, Perf>,
     /// The reference solutions measured on this machine, by problem.
@@ -134,6 +146,7 @@ impl Db {
                 perf,
             } => {
                 // A run solve needs its run; logs edited by hand may lack it.
+                let revealed = run.is_none() && self.revealed.remove(problem);
                 if run.is_none() {
                     self.redone.remove(problem);
                 }
@@ -151,8 +164,10 @@ impl Db {
                     run: *run,
                     secs: *secs,
                     rating: None,
+                    revealed,
                     perf: *perf,
                 });
+                self.remember(problem);
             }
             Event::Rated { problem, rating } => {
                 if let Some(s) = self
@@ -162,6 +177,7 @@ impl Db {
                 {
                     s.rating = Some(*rating);
                 }
+                self.remember(problem);
             }
             Event::RunStarted {
                 run,
@@ -194,10 +210,23 @@ impl Db {
             Event::Redo { problem } => {
                 self.redone.insert(problem.clone());
             }
+            Event::Revealed { problem } => {
+                self.revealed.insert(problem.clone());
+            }
             Event::Improved { problem, perf } => {
                 let best = self.improved.entry(problem.clone()).or_default();
                 *best = best.best(*perf);
             }
+        }
+    }
+
+    fn remember(&mut self, problem: &str) {
+        let reviews = self
+            .history(problem)
+            .iter()
+            .filter_map(|s| Some((s.at, s.grade()?)));
+        if let Some(memory) = Memory::replay(reviews) {
+            self.memories.insert(problem.to_string(), memory);
         }
     }
 
@@ -226,6 +255,11 @@ impl Db {
     /// yet, or it was redone since the latest one.
     pub fn completionist_armed(&self, id: &str) -> bool {
         self.last_completionist_solve(id).is_none() || self.redone.contains(id)
+    }
+
+    /// Whether the reference solution was opened since the latest completionist solve.
+    pub fn revealed(&self, id: &str) -> bool {
+        self.revealed.contains(id)
     }
 
     /// The latest completionist solve exists and hasn't been rated.
@@ -276,32 +310,37 @@ impl Db {
 
     // ---- Review --------------------------------------------------------------
 
-    /// The latest rating, if it puts the problem up for review (see [`REVIEW_AT_MOST`]).
-    pub fn review_rating(&self, id: &str) -> Option<Rating> {
-        self.latest_rating(id)
-            .filter(|r| r.value() <= REVIEW_AT_MOST)
+    /// How well it's remembered. `None` until a solve is rated or made in a run.
+    pub fn memory(&self, id: &str) -> Option<&Memory> {
+        self.memories.get(id)
     }
 
-    /// Up for review: rated 1 or 2, or your best is off the reference's pace.
-    pub fn up_for_review(&self, id: &str) -> bool {
-        self.review_rating(id).is_some() || self.nudge(id).is_some()
+    /// Whether you're likely to be forgetting it.
+    pub fn is_due(&self, id: &str, now: Timestamp) -> bool {
+        self.memory(id).is_some_and(|m| m.is_due(now))
     }
 
-    /// Those of `ids` up for review, in review order: lowest rating first, then the ones only off
-    /// the pace, then least recently solved (in either mode), then in the order given.
-    pub fn review_order<'a, S: AsRef<str>>(&self, ids: &'a [S]) -> Vec<&'a str> {
-        let mut up: Vec<&str> = ids
+    /// Up for review: due, or your best is off the reference's pace.
+    pub fn up_for_review(&self, id: &str, now: Timestamp) -> bool {
+        self.is_due(id, now) || self.nudge(id).is_some()
+    }
+
+    /// Those of `ids` up for review, in review order: the due ones, least likely to be remembered
+    /// first, then the ones only off the pace, least recently solved (in either mode) first.
+    pub fn review_order<'a, S: AsRef<str>>(&self, ids: &'a [S], now: Timestamp) -> Vec<&'a str> {
+        let (mut due, rest): (Vec<&str>, Vec<&str>) = ids
             .iter()
             .map(AsRef::as_ref)
-            .filter(|id| self.up_for_review(id))
+            .partition(|id| self.is_due(id, now));
+        let recall = |id: &str| self.memory(id).map_or(1.0, |m| m.recall(now));
+        due.sort_by(|a, b| recall(a).total_cmp(&recall(b)));
+        let mut slow: Vec<&str> = rest
+            .into_iter()
+            .filter(|id| self.nudge(id).is_some())
             .collect();
-        up.sort_by_key(|id| {
-            (
-                self.review_rating(id).map_or(u8::MAX, Rating::value),
-                self.history(id).last().map(|s| s.at),
-            )
-        });
-        up
+        slow.sort_by_key(|id| self.history(id).last().map(|s| s.at));
+        due.extend(slow);
+        due
     }
 
     // ---- Activity ------------------------------------------------------------
@@ -698,45 +737,89 @@ mod tests {
         );
     }
 
+    const LATER: Timestamp = Timestamp::constant(1_900_000_000, 0);
+
     #[test]
-    fn review_is_the_latest_rating_of_1_or_2_hardest_then_oldest_first() {
+    fn review_is_what_is_due_least_likely_to_be_remembered_first() {
         let mut log = Log::default();
-        // Solved in this order: a, b, c, d, e (one minute apart).
-        for (p, r) in [("a", 2), ("b", 1), ("c", 3), ("d", 2), ("e", 1)] {
+        for (p, r) in [("a", 3), ("b", 5), ("c", 1)] {
             log.solve(p, None, None).rate(p, r);
         }
-        log.solve("f", None, None); // unrated
-        let ids = ["a", "b", "c", "d", "e", "f", "g"];
+        log.solve("d", None, None); // unrated
+        let ids = ["a", "b", "c", "d", "e"];
         let db = log.db();
-        assert!(
-            db.up_for_review("a")
-                && !db.up_for_review("c")
-                && !db.up_for_review("f")
-                && !db.up_for_review("g")
-        );
-        assert_eq!(db.review_order(&ids), ["b", "e", "a", "d"]);
+        let solved = db.history("c")[0].at;
+        let after = |days: i64| solved + jiff::SignedDuration::from_hours(24 * days);
+        assert_eq!(db.review_order(&ids, solved), Vec::<&str>::new());
+        assert_eq!(db.review_order(&ids, after(2)), ["c"]);
+        assert_eq!(db.review_order(&ids, after(10)), ["c", "a"]);
+        assert_eq!(db.review_order(&ids, LATER), ["c", "a", "b"]);
         // Only within the ids given.
-        assert_eq!(db.review_order(&["d", "c", "a"]), ["a", "d"]);
+        assert_eq!(db.review_order(&["b", "a"], LATER), ["a", "b"]);
+        assert!(db.up_for_review("a", LATER) && !db.up_for_review("d", LATER));
+    }
 
-        // Solving b again (a run solve counts) makes it the most recent of the 1s.
-        log.start(1, "b", &["b"])
-            .solve("b", Some(1), Some(5.0))
-            .finish(1);
-        assert_eq!(log.db().review_order(&ids), ["e", "b", "a", "d"]);
-        // Redone and re-rated 3 or more: no longer up for review.
+    #[test]
+    fn a_redo_counts_once_it_is_rated() {
+        let mut log = Log::default();
+        log.solve("a", None, None).rate("a", 2);
+        let before = log.db().memory("a").copied();
         log.push(Event::Redo {
-            problem: "e".into(),
+            problem: "a".into(),
         })
-        .solve("e", None, None);
-        assert_eq!(
-            log.db().review_order(&ids),
-            ["b", "e", "a", "d"],
-            "the old rating stands until re-rated"
-        );
-        log.rate("e", 4);
-        assert_eq!(log.db().review_order(&ids), ["b", "a", "d"]);
-        log.rate("a", 1);
-        assert_eq!(log.db().review_order(&ids), ["a", "b", "d"]);
+        .solve("a", None, None);
+        assert_eq!(log.db().memory("a").copied(), before);
+        log.rate("a", 4);
+        let rated = log.db().memory("a").copied();
+        assert!(rated.unwrap().due > before.unwrap().due);
+        // Rating the same solve again replaces its rating.
+        log.rate("a", 2).rate("a", 4);
+        assert_eq!(log.db().memory("a").copied(), rated);
+    }
+
+    #[test]
+    fn a_run_solve_is_a_review_without_a_rating() {
+        let mut log = Log::default();
+        log.solve("a", None, None).rate("a", 1);
+        let before = log.db().memory("a").unwrap().due;
+        log.start(1, ALL, &["a"]).solve("a", Some(1), Some(5.0));
+        assert!(log.db().memory("a").unwrap().due > before);
+    }
+
+    #[test]
+    fn opening_the_solution_first_brings_it_back_soonest_whatever_the_rating() {
+        let due = |revealed: bool, rating: u8| {
+            let mut log = Log::default();
+            log.push(if revealed {
+                Event::Revealed {
+                    problem: "a".into(),
+                }
+            } else {
+                Event::Redo {
+                    problem: "a".into(),
+                }
+            })
+            .solve("a", None, None)
+            .rate("a", rating);
+            let db = log.db();
+            assert_eq!(db.history("a")[0].revealed, revealed);
+            assert!(!db.revealed("a"), "only that solve");
+            db.memory("a").unwrap().due
+        };
+        assert_eq!(due(true, 5), due(true, 1));
+        assert!(due(true, 5) < due(false, 1));
+    }
+
+    #[test]
+    fn a_run_solve_keeps_the_reveal_for_the_next_completionist_one() {
+        let mut log = Log::default();
+        log.push(Event::Revealed {
+            problem: "a".into(),
+        })
+        .start(1, ALL, &["a"])
+        .solve("a", Some(1), Some(5.0));
+        let db = log.db();
+        assert!(db.revealed("a") && !db.history("a")[0].revealed);
     }
 
     #[test]
@@ -765,46 +848,39 @@ mod tests {
     }
 
     #[test]
-    fn off_the_pace_is_up_for_review_after_the_low_ratings() {
+    fn off_the_pace_is_up_for_review_after_what_is_due() {
         let mut log = Log::default();
-        // a: rated 2; b: slow, rated 4; c: slow, unrated, solved before b; d: fine;
-        // e: slow, no reference yet.
+        // a: due; b: slow, not due; c: slow, unrated, solved before b; d: fine; e: slow, no
+        // reference yet.
         log.measured("c", None, 2_000, 3);
         log.measured("a", None, 100, 3).rate("a", 2);
-        log.measured("b", None, 2_000, 3).rate("b", 4);
+        log.measured("b", None, 2_000, 3).rate("b", 5);
         log.measured("d", None, 120, 3).rate("d", 5);
         log.measured("e", None, 9_000, 3);
-        let mut db = log.db();
         let ids = ["a", "b", "c", "d", "e"];
-        assert_eq!(db.review_order(&ids), ["a"], "nothing to compare with yet");
+        let reference = Perf {
+            ms: Some(100),
+            bytes: Some(3 << 20),
+        };
+        let mut db = log.db();
+        let now = db.memory("a").unwrap().due;
+        assert_eq!(db.review_order(&ids, now), ["a"], "nothing to compare with");
         for id in ["a", "b", "c", "d"] {
-            db.set_reference(
-                id,
-                Perf {
-                    ms: Some(100),
-                    bytes: Some(3 << 20),
-                },
-            );
+            db.set_reference(id, reference);
         }
-        assert_eq!(db.review_order(&ids), ["a", "c", "b"]);
+        assert_eq!(db.review_order(&ids, now), ["a", "c", "b"]);
         assert_eq!(
             db.nudge("b").map(|n| (n.slower, n.hungrier)),
             Some((true, false))
         );
-        assert_eq!(db.review_rating("b"), None);
+        assert!(!db.is_due("b", now));
         // A faster solve takes it off the list.
         log.measured("c", None, 150, 3);
         let mut db = log.db();
         for id in ids {
-            db.set_reference(
-                id,
-                Perf {
-                    ms: Some(100),
-                    bytes: Some(3 << 20),
-                },
-            );
+            db.set_reference(id, reference);
         }
-        assert_eq!(db.review_order(&ids), ["a", "b", "e"]);
+        assert_eq!(db.review_order(&ids, now), ["a", "b", "e"]);
     }
 
     #[test]

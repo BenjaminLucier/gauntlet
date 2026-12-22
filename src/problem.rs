@@ -678,6 +678,22 @@ pub mod tests {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, text).unwrap();
         }
+        /// Logs a completionist solve of each problem on `day`, in order, with its rating.
+        pub fn solved_in(&self, day: &str, solves: &[(&str, u8)]) {
+            use std::fmt::Write as _;
+            let mut log = String::new();
+            for (n, (id, rating)) in solves.iter().enumerate() {
+                let at = format!("{day}T10:{n:02}:00Z");
+                writeln!(log, r#"{{"at":"{at}","kind":"solved","problem":"{id}"}}"#).unwrap();
+                writeln!(
+                    log,
+                    r#"{{"at":"{at}","kind":"rated","problem":"{id}","rating":{rating}}}"#
+                )
+                .unwrap();
+            }
+            self.write("data/events.jsonl", &log);
+        }
+
         pub fn problem(&self, rel: &str, title: &str) {
             self.write(
                 &format!("{rel}/problem.toml"),

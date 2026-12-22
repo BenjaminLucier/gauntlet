@@ -42,8 +42,8 @@ personal bests.
 - **Exhaustive tests.** 12 to 30 per problem: worked examples, edge cases,
   tests named after the classic mistakes, randomized cross-checks against
   brute force, and inputs large enough that the slow approach fails.
-- **Two ways to play.** Completionist to learn, runs to race. The problems
-  you found hardest come back for review, and progress never expires.
+- **Two ways to play.** Completionist to learn, runs to race. Problems come
+  back for review as you're about to forget them, and progress never expires.
 - **Measured against the reference.** Every pass shows how long the tests
   took and their peak memory, next to the reference solution's on your
   machine. A solution well off its pace gets a gentle nudge.
@@ -51,7 +51,7 @@ personal bests.
 ## Requirements
 
 - macOS, Linux or Windows.
-- Rust 1.91 or later with clippy, from [rustup](https://rustup.rs):
+- Rust 1.95 or later with clippy, from [rustup](https://rustup.rs):
   `rustup component add clippy`. Gauntlet compiles your code with the
   `rustc` and `clippy-driver` on your `PATH`; it doesn't need cargo.
 - A linker, which rustup doesn't install: on macOS the Xcode Command Line
@@ -156,12 +156,28 @@ history, so you can watch a 1 turn into a 5.
 ## Review
 
 `gauntlet review [scope]` is completionist mode over the problems up for
-review: those whose latest rating is 1 or 2, hardest first, then those whose
-best solution is well off the reference's runtime or memory (marked `▲`),
-then least recently solved. Redo one with `x`, pass it, and rate it again; a
-3 or more takes it off the list, and so does a solution back on the
-reference's pace. `u` goes to the next one. With nothing to review it says
-so and exits.
+review: those you're likely to be forgetting, the least likely to be
+remembered first, then those whose best solution is well off the reference's
+runtime or memory (marked `▲`), least recently solved first. Redo one with
+`x`, pass it, and rate it again to take it off the list until it's next due;
+a solution back on the reference's pace comes off too. `u` goes to the next
+one. With nothing to review it says so and exits.
+
+When a problem comes back is decided by
+[FSRS](https://github.com/open-spaced-repetition), the scheduler Anki uses:
+when the chance that you could still solve it falls to 90%. Each solve from
+memory makes the next wait longer, and how you went sets by how much:
+
+| You                                      | Counts as | First comes back after |
+|------------------------------------------|-----------|------------------------|
+| opened the solution (`v`) before solving | Again     | right away             |
+| rated it 1 or 2                          | Hard      | about 14 hours         |
+| rated it 3 or 4, or solved it in a run   | Good      | about 5 days           |
+| rated it 5                               | Easy      | about 8 weeks          |
+
+Opening the solution after you've solved a problem changes nothing. It's all
+worked out from your history, so solves from before gauntlet scheduled
+reviews count too.
 
 ## Runtime and memory
 
@@ -228,9 +244,10 @@ progress and streak, your ratings, a *Suggested review* panel (what
 `gauntlet review` would bring back) and recent solves. **Runs** lists every
 run, with the PB and sum of best of the whole gauntlet and each section.
 Each section has a page of its problems, which `o` orders least trivial
-first, and each problem a page of its solves and run times, with your best
-runtime and memory against the reference solution's. `▲` marks a problem
-off the reference's pace. `Enter` opens the selected problem in the Arena.
+first, and each problem a page of its solves and run times, with the chance
+that you still remember it, when it's due for review, and your best runtime
+and memory against the reference solution's. `▲` marks a problem off the
+reference's pace. `Enter` opens the selected problem in the Arena.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/BenjaminLucier/gauntlet/main/docs/images/light/stats.png">
@@ -245,7 +262,7 @@ unknown is an error that lists the candidates.
 
 ```sh
 gauntlet [scope]            # completionist mode, narrowed to scope
-gauntlet review [scope]     # completionist mode over the problems you rated 1 or 2, or off the pace
+gauntlet review [scope]     # completionist mode over the problems due for review, or off the pace
 gauntlet run [scope]        # start a timed run over scope (default: all), or resume yours
 gauntlet run --delete       # abandon the run in progress and delete its files
 gauntlet run --clean [n]    # delete the saved code of finished run n, or of every finished run

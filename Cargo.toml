@@ -2,7 +2,7 @@
 name = "gauntlet"
 version = "0.2.1"
 edition = "2024"
-rust-version = "1.91"
+rust-version = "1.95"
 description = "128 practice problems that take you from knowing Rust to being fluent in it, in a terminal trainer"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
@@ -41,6 +41,7 @@ anyhow = "1.0.104"
 clap = { version = "4.6.10", features = ["derive"] }
 jiff = { version = "1.0.0", features = ["serde"] }
 etcetera = "0.11.0"
+fsrs = "7.0.0"
 fs4 = { version = "1.1.0", features = ["sync"] }
 include_dir = "0.7.4"
 notify = "9.0.0"

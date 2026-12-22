@@ -22,7 +22,7 @@ open an issue: the templates ask for what is needed.
 
 ## Building
 
-You need Rust 1.91 or later with clippy ([rustup](https://rustup.rs),
+You need Rust 1.95 or later with clippy ([rustup](https://rustup.rs),
 `rustup component add clippy`), and the linker it needs (see the README's
 *Requirements*; on Windows, the Visual Studio Build Tools). Gauntlet uses
 the same toolchain at run time to compile attempts, and checks for it when
@@ -55,7 +55,7 @@ CI runs these, and all must pass:
 cargo fmt --all --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo nextest run --locked                # needs cargo-nextest
-cargo run --release --locked -- check   # every problem: stable and Rust 1.91 on Linux, stable on Windows
+cargo run --release --locked -- check   # every problem: stable and Rust 1.95 on Linux, stable on Windows
 cargo deny check                        # if you changed dependencies; needs cargo-deny
 ```
 

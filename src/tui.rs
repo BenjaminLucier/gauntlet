@@ -794,7 +794,12 @@ impl<'g> App<'g> {
                 self.tab = Tab::Info;
                 self.info_focus = InfoPane::Hints;
             }
-            KeyCode::Char('v') => self.toggle_info_view(InfoView::Solution),
+            KeyCode::Char('v') => {
+                self.toggle_info_view(InfoView::Solution);
+                if self.info_view == InfoView::Solution && self.g.reveal(self.idx)? {
+                    self.note("Back for review soon", MUTED);
+                }
+            }
             _ => match self.tab {
                 Tab::Arena => self.arena_key(code)?,
                 Tab::Info => self.info_key(code)?,
@@ -1085,11 +1090,7 @@ impl<'g> App<'g> {
             );
             let mut first = vec![fmt::count(solved, total).bold(), " solved ".role(MUTED)];
             if g.review {
-                let left = g
-                    .view
-                    .iter()
-                    .filter(|&&i| g.db.up_for_review(&g.problem(i).id))
-                    .count();
+                let left = g.view.iter().filter(|&&i| g.up_for_review(i)).count();
                 first.splice(
                     0..0,
                     [
@@ -1409,8 +1410,9 @@ fn draw_help(in_run: bool, frame: &mut Frame, offset: &mut u16) {
             note("1 strongly disagree … 5 strongly agree. Required: nothing"),
             note("else closes it. Passing a solved problem again doesn't count"),
             note("until you redo it (x)."),
-            note("`gauntlet review [scope]` brings back what you rated 1–2: redo"),
-            note("it (x), pass, and rate it again. 3 or more and it's reviewed."),
+            note("`gauntlet review [scope]` brings a problem back as you're likely"),
+            note("to be forgetting it: sooner the lower you rate it, soonest if"),
+            note("you opened the solution. Redo it (x), pass, and rate it again."),
             note("Timed runs: `gauntlet run [scope]`, e.g. `gauntlet run trees`."),
         ]);
     }
