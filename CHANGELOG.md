@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+## [0.2.2](https://github.com/BenjaminLucier/gauntlet/compare/v0.2.1...v0.2.2) - 2026-12-22
+
+### Added
+
+- Review problems on an FSRS schedule ([#32](https://github.com/BenjaminLucier/gauntlet/pull/32))
+
 ## [0.2.1](https://github.com/BenjaminLucier/gauntlet/compare/v0.2.0...v0.2.1) - 2026-12-12
 
 ### Added
