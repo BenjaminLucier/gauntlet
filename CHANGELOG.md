@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+## [0.2.3](https://github.com/BenjaminLucier/gauntlet/compare/v0.2.2...v0.2.3) - 2026-12-24
+
+### Fixed
+
+- Stop an endless test run after gauntlet is killed ([#37](https://github.com/BenjaminLucier/gauntlet/pull/37))
+- Restore extracted problems that went missing from the cache ([#38](https://github.com/BenjaminLucier/gauntlet/pull/38))
+- Rebuild a run whose saved times are impossible ([#39](https://github.com/BenjaminLucier/gauntlet/pull/39))
+- Say that the gauntlet needs a terminal instead of panicking ([#43](https://github.com/BenjaminLucier/gauntlet/pull/43))
+- Quit properly on SIGTERM, SIGHUP and SIGINT ([#44](https://github.com/BenjaminLucier/gauntlet/pull/44))
+- Name the file that couldn't be written or deleted ([#45](https://github.com/BenjaminLucier/gauntlet/pull/45))
+
+### Documentation
+
+- Remove references to problem numbers ([#40](https://github.com/BenjaminLucier/gauntlet/pull/40))
+- Correct what happens to slow solutions, the check limit and review ([#47](https://github.com/BenjaminLucier/gauntlet/pull/47))
+
 ## [0.2.2](https://github.com/BenjaminLucier/gauntlet/compare/v0.2.1...v0.2.2) - 2026-12-22
 
 ### Added
