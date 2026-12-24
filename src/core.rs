@@ -290,8 +290,8 @@ impl Gauntlet {
         self.record(Event::Redo { problem })
     }
 
-    /// The reference solution is on screen. Returns whether that makes the next solve one that isn't
-    /// from memory, when it wasn't already.
+    /// The reference solution is on screen. Returns whether that makes the next solve one that
+    /// isn't from memory, when it wasn't already.
     pub fn reveal(&mut self, idx: usize) -> Result<bool> {
         let id = &self.problem(idx).id;
         if self.in_run() || !self.db.completionist_armed(id) || self.db.revealed(id) {
