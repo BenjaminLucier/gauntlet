@@ -16,7 +16,7 @@ mod tui;
 mod ui;
 
 use std::fs;
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, IsTerminal, Write};
 use std::process::ExitCode;
 use std::sync::Mutex;
 
@@ -264,8 +264,19 @@ fn run(cli: Cli) -> Result<bool> {
     Ok(ok)
 }
 
+/// The TUI reads keys from stdin and draws on stdout.
+fn require_terminal() -> Result<()> {
+    if io::stdin().is_terminal() && io::stdout().is_terminal() {
+        return Ok(());
+    }
+    Err(user(
+        "the gauntlet needs a terminal: stdin and stdout can't be redirected",
+    ))
+}
+
 /// Run the TUI, and stop the run clock when it exits, however it exits.
 fn tui_session(mut g: Gauntlet, tab: tui::Tab) -> Result<bool> {
+    require_terminal()?;
     // Otherwise every save would show the same error.
     toolchain::require_rustc()?;
     let result = tui::run(&mut g, tab);
@@ -329,7 +340,8 @@ fn run_command(args: RunArgs, yes: bool) -> Result<bool> {
             clean: Some(run), ..
         } => clean_runs(&g, run, yes),
         RunArgs { scope, .. } => {
-            // Before the run starts: it couldn't be tested.
+            // Before the run starts: it couldn't be shown, or tested.
+            require_terminal()?;
             toolchain::require_rustc()?;
             g.start_or_resume_run(scope.as_deref())?;
             tui_session(g, tui::Tab::Arena)
