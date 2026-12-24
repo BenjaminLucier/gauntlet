@@ -240,6 +240,7 @@ impl Env {
         static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
         let mut cmd = Command::new(bin);
         cmd.args(["--color", color_flag(color), "--test-threads=1"]);
+        limit_cpu(&mut cmd, 2 * self.timeout);
         let ran = {
             let _turn = ONE_AT_A_TIME
                 .lock()
@@ -653,6 +654,31 @@ fn run(cmd: &mut Command, timeout: Option<Duration>, cancel: &Cancel) -> io::Res
         peak_memory,
     })
 }
+
+/// Have the system kill `cmd` once it has used `limit` of processor time, in whole seconds. That's
+/// for an endless loop whose gauntlet was killed or lost its terminal, so nothing is left to time it
+/// out.
+#[cfg(unix)]
+#[expect(unsafe_code, reason = "a child's limits are set between fork and exec")]
+fn limit_cpu(cmd: &mut Command, limit: Duration) {
+    use std::os::unix::process::CommandExt;
+    let limit = libc::rlimit {
+        rlim_cur: limit.as_secs().max(1),
+        rlim_max: limit.as_secs().max(1),
+    };
+    let set = move || {
+        // Refused if this process already has a lower limit, which then does the job.
+        // SAFETY: `limit` is valid for reads.
+        unsafe { libc::setrlimit(libc::RLIMIT_CPU, &raw const limit) };
+        Ok(())
+    };
+    // SAFETY: `set` only makes a system call: it neither allocates nor locks.
+    unsafe { cmd.pre_exec(set) };
+}
+
+/// Windows has no such limit short of a job object.
+#[cfg(not(unix))]
+fn limit_cpu(_cmd: &mut Command, _limit: Duration) {}
 
 /// Wait for `child` to exit, killing it after `timeout` or once `cancel` is cancelled. If it exits
 /// on its own, its peak memory too where known.
@@ -1410,6 +1436,16 @@ mod tests {
             started.elapsed() < Duration::from_secs(4),
             "killed and reaped, not waited out"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_endless_loop_dies_without_gauntlet() {
+        let mut cmd = shell("while :; do :; done", "");
+        limit_cpu(&mut cmd, Duration::from_secs(1));
+        // The timeout stands in for a gauntlet that's gone: it must not be what ends the loop.
+        let f = run(&mut cmd, Some(Duration::from_secs(20)), &Cancel::default()).unwrap();
+        assert_eq!(f.ended, Ended::Exited(false));
     }
 
     #[test]
