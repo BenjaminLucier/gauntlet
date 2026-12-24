@@ -121,8 +121,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Completionist mode over the problems up for review: those you're likely to be forgetting, then
-    /// those whose best solution is well off the reference solution's runtime or memory.
+    /// Completionist mode over the problems up for review: those you're likely to be forgetting,
+    /// then those whose best solution is well off the reference solution's runtime or memory.
     Review {
         /// A section or problem; a part of one name works too.
         scope: Option<String>,

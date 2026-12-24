@@ -106,8 +106,8 @@ pub enum Event {
     /// The completionist working file was reset to the template: the next completionist pass is a
     /// new solve.
     Redo { problem: String },
-    /// The reference solution was opened while the next completionist pass would be a new solve: that
-    /// solve isn't from memory.
+    /// The reference solution was opened while the next completionist pass would be a new solve:
+    /// that solve isn't from memory.
     Revealed { problem: String },
     /// A pass that wasn't a new solve beat the problem's best runtime or memory: the measurements
     /// of the better solution.
