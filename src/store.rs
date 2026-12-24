@@ -12,7 +12,7 @@
 //! {"at":"2026-11-12T09:09:30Z","kind":"run_finished","run":1}
 //! ```
 
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -20,6 +20,7 @@ use anyhow::{Context, Result};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::dirs::show;
 use crate::perf::Perf;
 use crate::ui::user;
 
@@ -152,7 +153,7 @@ impl EventLog {
                             path.display(),
                             n + 1
                         );
-                        truncate(&path, start)?;
+                        truncate(&path, start as u64)?;
                         break;
                     }
                     Err(e) => {
@@ -179,6 +180,14 @@ impl EventLog {
     }
 
     pub fn append(&self, entry: &Entry) -> Result<()> {
+        self.append_with(entry, File::write_all)
+    }
+
+    fn append_with(
+        &self,
+        entry: &Entry,
+        write: impl FnOnce(&mut File, &[u8]) -> io::Result<()>,
+    ) -> Result<()> {
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir)?;
         }
@@ -187,12 +196,19 @@ impl EventLog {
             .append(true)
             .open(&self.path)
             .with_context(|| format!("opening {}", self.path.display()))?;
+        let len = file.metadata()?.len();
         // One write of the whole line (`File` is unbuffered), so a crash leaves at most a cut-short
         // last line, which `open` drops.
         let mut line = serde_json::to_string(entry)?;
         line.push('\n');
-        file.write_all(line.as_bytes())?;
-        Ok(())
+        write(&mut file, line.as_bytes())
+            .inspect_err(|_| {
+                // A full disk can take part of the line: the next event must not land on its end.
+                if let Err(e) = truncate(&self.path, len) {
+                    tracing::error!("{e:#}");
+                }
+            })
+            .with_context(|| format!("writing {}", show(&self.path)))
     }
 }
 
@@ -206,11 +222,11 @@ fn torn(line: &[u8], rest: &[u8]) -> bool {
 }
 
 /// Cut the log back to its first `len` bytes.
-fn truncate(path: &Path, len: usize) -> Result<()> {
+fn truncate(path: &Path, len: u64) -> Result<()> {
     OpenOptions::new()
         .write(true)
         .open(path)
-        .and_then(|f| f.set_len(len as u64))
+        .and_then(|f| f.set_len(len))
         .with_context(|| format!("repairing {}", path.display()))
 }
 
@@ -423,6 +439,33 @@ mod tests {
             err.contains("events.jsonl:2: unreadable event") && !err.contains("line 1 column"),
             "{err}"
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_event_the_disk_has_no_room_for_leaves_the_log_as_it_was() {
+        let dir = std::env::temp_dir().join(format!("gauntlet-store-full-{}", std::process::id()));
+        let path = dir.join("events.jsonl");
+        let _ = fs::remove_dir_all(&dir);
+        let (log, _) = EventLog::open(path.clone()).unwrap();
+        let entry = |run| Entry {
+            at: Timestamp::now(),
+            event: Event::RunFinished { run },
+        };
+        log.append(&entry(1)).unwrap();
+
+        let full = log.append_with(&entry(2), |file, line| {
+            file.write_all(&line[..line.len() / 2])?;
+            Err(io::ErrorKind::StorageFull.into())
+        });
+        let err = format!("{:#}", full.unwrap_err());
+        assert!(err.contains(&show(&path)), "{err}");
+
+        // Room again: the next event has a line of its own.
+        log.append(&entry(3)).unwrap();
+        let (_, entries) = EventLog::open(path).unwrap();
+        let runs: Vec<_> = entries.into_iter().map(|e| e.event).collect();
+        assert_eq!(runs, [1, 3].map(|run| Event::RunFinished { run }));
         let _ = fs::remove_dir_all(&dir);
     }
 }
