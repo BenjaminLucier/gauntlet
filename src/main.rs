@@ -10,6 +10,7 @@ mod perf;
 mod problem;
 mod run;
 mod runner;
+mod signal;
 mod store;
 mod toolchain;
 mod tui;
