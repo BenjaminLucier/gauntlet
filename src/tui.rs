@@ -8,7 +8,8 @@
 //!
 //! * **Completionist**: browse the problems in view; each solve asks for a rating ("I found this
 //!   problem to be trivial.", 1–5). A review session (`gauntlet review`) is this over the problems
-//!   rated 1–2.
+//!   up for review: those you're likely to be forgetting, by FSRS ([`crate::memory`]), then those
+//!   well off the reference solution's runtime or memory.
 //! * **Run**: a timed pass over a scope. The run decides which problem is on screen; `p` pauses,
 //!   `n` skips to the back of the queue. No hints, no solution, no ratings (the tests are fine:
 //!   `t`). Each solve shows its time and any splits.

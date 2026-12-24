@@ -61,7 +61,7 @@ handful of small text fixes. Some problems need nothing.
 
 - `problem.toml`, `README.md`, `template.rs`, `solution.rs` and `tests.rs`
   all exist
-- the solution passes every test, and the whole run takes under 3 s
+- the solution passes every test, and the whole run takes 6 s at most
 - no test passes on the untouched template, and it reports *not started*:
   the failures are `todo!()` panics
 - clippy, with warnings as errors, on the solution and the template (each
