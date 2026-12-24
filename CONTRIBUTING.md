@@ -59,6 +59,9 @@ cargo run --release --locked -- check   # every problem: stable and Rust 1.95 on
 cargo deny check                        # if you changed dependencies; needs cargo-deny
 ```
 
+With [just](https://just.systems), `just check` runs them all; it needs
+[zizmor](https://docs.zizmor.sh) too, for the workflows.
+
 For a change to one problem, `cargo run --release -- check <problem>` is
 enough locally.
 
@@ -339,7 +342,7 @@ copy.
 **Before you finish, `cargo run -- check <scope>` must print `ok`.** It
 verifies that:
 
-- the solution passes, in under 3 s;
+- the solution passes, in 6 s at most;
 - the untouched template fails every test with `todo!()`;
 - the solution and the template are clippy-clean with `-D warnings`;
 - `problem.toml` parses, has hints, and has a complexity outside drill

@@ -41,7 +41,8 @@ personal bests.
   with the APIs and traps that matter.
 - **Exhaustive tests.** 12 to 30 per problem: worked examples, edge cases,
   tests named after the classic mistakes, randomized cross-checks against
-  brute force, and inputs large enough that the slow approach fails.
+  brute force, and inputs large enough that a slow approach shows in its
+  runtime.
 - **Two ways to play.** Completionist to learn, runs to race. Problems come
   back for review as you're about to forget them, and progress never expires.
 - **Measured against the reference.** Every pass shows how long the tests
