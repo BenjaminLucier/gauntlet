@@ -656,8 +656,8 @@ fn run(cmd: &mut Command, timeout: Option<Duration>, cancel: &Cancel) -> io::Res
 }
 
 /// Have the system kill `cmd` once it has used `limit` of processor time, in whole seconds. That's
-/// for an endless loop whose gauntlet was killed or lost its terminal, so nothing is left to time it
-/// out.
+/// for an endless loop whose gauntlet was killed or lost its terminal, so nothing is left to time
+/// it out.
 #[cfg(unix)]
 #[expect(unsafe_code, reason = "a child's limits are set between fork and exec")]
 fn limit_cpu(cmd: &mut Command, limit: Duration) {
