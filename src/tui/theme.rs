@@ -1,9 +1,10 @@
 //! The theme: named roles in the terminal's own colours. Code names a role, never a colour: only
 //! the named ANSI colours and effects appear here, so the terminal's colour scheme decides how they
 //! look, on a light background or a dark one. There are no background colours and no reverse
-//! video; a selection is [`MARKER`] and [`SELECTED`]. The plain-text commands write roles through anstream, which drops them when the
-//! output isn't a terminal or `NO_COLOR` is set; the TUI converts them with [`tui`], which drops
-//! the colours under `NO_COLOR` itself. Also small layout helpers.
+//! video; a selection is [`MARKER`] and [`SELECTED`]. The plain-text commands write roles through
+//! anstream, which drops them when the output isn't a terminal or `NO_COLOR` is set; the TUI
+//! converts them with [`tui`], which drops the colours under `NO_COLOR` itself. Also small layout
+//! helpers.
 
 use anstyle::AnsiColor;
 use ratatui::Frame;
