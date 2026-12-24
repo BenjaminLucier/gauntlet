@@ -568,13 +568,15 @@ impl Workspace {
 
     /// (Over)write `path` with a fresh template. Nothing is archived. A new file is added to
     /// `rust-project.json`.
-    pub fn write_fresh(&self, p: &Problem, path: &Path) -> io::Result<()> {
-        let text = p.template_code()?;
-        if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir)?;
-        }
+    pub fn write_fresh(&self, p: &Problem, path: &Path) -> Result<()> {
+        let text = p
+            .template_code()
+            .with_context(|| format!("reading {}", show(&p.template())))?;
         let created = !path.exists();
-        fs::write(path, text)?;
+        path.parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| fs::write(path, text))
+            .with_context(|| format!("writing {}", show(path)))?;
         if created {
             self.write_rust_project();
         }
@@ -582,7 +584,7 @@ impl Workspace {
     }
 
     /// Create `path` from the template if it doesn't exist yet.
-    pub fn ensure_fresh(&self, p: &Problem, path: &Path) -> io::Result<()> {
+    pub fn ensure_fresh(&self, p: &Problem, path: &Path) -> Result<()> {
         if path.exists() {
             Ok(())
         } else {
