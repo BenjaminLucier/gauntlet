@@ -21,6 +21,6 @@ otherwise search the other half. Mind `<` vs `<=` at the boundaries.
 
 [[hints]]
 text = '''
-Alternative: first find the rotation point (problem 31), then do a normal
-binary search on the correct side.
+Alternative: first binary search for the rotation point (the smallest value),
+then do a normal binary search on the correct side.
 '''

@@ -54,8 +54,8 @@ assert_eq!(reverse_k_group(None, 2), None);
   result. Write a reversed group into it, then walk it forward `k` nodes with
   `tail = &mut tail.as_mut()?.next;` (or an `expect` stating why the node
   exists).
-- Reversing a group is the reverse-a-list loop from problem 35, stopped after
-  `k` pops: `Option::take` / `std::mem::replace` move each node from the rest
+- Reversing a group is the `reverse` loop from *Singly Linked List*, stopped
+  after `k` pops: `Option::take` / `std::mem::replace` move each node from the rest
   of the list onto the front of the group.
 - Counting the length first with a shared walk (`node.next.as_deref()`, or
   `std::iter::successors(head.as_deref(), |n| n.next.as_deref()).count()`)
