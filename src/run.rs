@@ -94,6 +94,8 @@ impl RunState {
         match fs::read_to_string(path) {
             Ok(text) => {
                 let mut s: RunState = serde_json::from_str(&text).map_err(io::Error::other)?;
+                let secs = s.elapsed.values().map(|secs| secs.max(0.0)).sum();
+                Duration::try_from_secs_f64(secs).map_err(io::Error::other)?;
                 s.normalize();
                 Ok(Some(s))
             }
@@ -216,6 +218,10 @@ mod tests {
             (loaded.queue, loaded.current),
             (ids(&["b", "a"]), "b".to_string())
         );
+        // A time that no clock can show is as corrupt as text that isn't JSON.
+        s.elapsed.insert("a".into(), 1e300);
+        s.save(&path).unwrap();
+        assert!(RunState::load(&path).is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 }
