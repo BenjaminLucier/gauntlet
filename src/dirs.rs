@@ -235,8 +235,8 @@ impl Fnv {
 
 /// Write those of `files` missing from `<root>/<key>` (all of them the first time; a cache cleaner
 /// may take some later), and return that directory with a shared lock on `<root>/<key>.lock`: hold
-/// it while using the directory. Written to a temporary directory and renamed into place, so a crash
-/// or a second gauntlet starting at the same moment never leaves half a tree. Other keys'
+/// it while using the directory. Written to a temporary directory and renamed into place, so a
+/// crash or a second gauntlet starting at the same moment never leaves half a tree. Other keys'
 /// directories are removed, unless another gauntlet (another version) holds their lock.
 fn extract(files: &[(&Path, &[u8])], root: &Path, key: &str) -> io::Result<(PathBuf, File)> {
     let target = root.join(key);
