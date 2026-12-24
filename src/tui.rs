@@ -54,6 +54,7 @@ use crate::dirs::show;
 use crate::fmt;
 use crate::perf::{Perf, Reference};
 use crate::runner::{self, Cancel, Code, Env, Lint, Outcome, RunResult};
+use crate::signal::Signals;
 use crate::store::Rating;
 use crate::toolchain;
 use theme::{ACCENT, BAD, BEST, GOOD, MUTED, Themed, WARN, tui};
@@ -248,12 +249,14 @@ pub struct App<'g> {
 }
 
 /// Run the TUI on a loaded gauntlet (completionist, or a run already started/resumed by the
-/// caller), starting on `tab`. The caller calls [`Gauntlet::quit`] after.
+/// caller), starting on `tab`. The caller calls [`Gauntlet::quit`] after. A [signal](Signals) to
+/// stop ends the process from here.
 pub fn run(g: &mut Gauntlet, tab: Tab) -> Result<()> {
     if g.view.is_empty() {
         bail!("no problems found under {}", show(&g.ws.roots.content));
     }
     fs::create_dir_all(g.ws.data_dir())?;
+    let signals = Signals::listen();
 
     let (tx, rx) = mpsc::channel();
     let file_tx = tx.clone();
@@ -287,7 +290,20 @@ pub fn run(g: &mut Gauntlet, tab: Tab) -> Result<()> {
     let mut app = App::new(g, tx, tab);
     app.start()?;
     // Sets up the terminal, and restores it however the closure ends: an error or a panic too.
-    let result = ratatui::run(|terminal| app.run(terminal, &rx));
+    let result = ratatui::run(|terminal| {
+        let result = app.run(terminal, &rx, &signals);
+        if let Some(status) = signals.exit_status() {
+            app.stop_workers();
+            if let Err(e) = result.and(app.g.quit()) {
+                tracing::error!("quitting on a signal: {e:?}");
+            }
+            // Returning would panic if the terminal is gone: `ratatui::run` prints that it can't
+            // restore it, to a stderr that's gone too.
+            let _ = ratatui::try_restore();
+            std::process::exit(status);
+        }
+        result
+    });
     app.stop_workers();
     result
 }
@@ -363,8 +379,13 @@ impl<'g> App<'g> {
         Ok(())
     }
 
-    fn run(&mut self, terminal: &mut DefaultTerminal, rx: &Receiver<Msg>) -> Result<()> {
-        while !self.quit {
+    fn run(
+        &mut self,
+        terminal: &mut DefaultTerminal,
+        rx: &Receiver<Msg>,
+        signals: &Signals,
+    ) -> Result<()> {
+        while !self.quit && signals.exit_status().is_none() {
             terminal.draw(|frame| self.draw(frame))?;
             match rx.recv_timeout(Duration::from_millis(100)) {
                 Ok(msg) => self.handle(msg)?,
