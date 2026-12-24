@@ -10,10 +10,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use jiff::{Timestamp, ZonedDateTime};
 
 use crate::db::{ALL, Db, Pb, RunStatus, SumOfBest};
+use crate::dirs::show;
 use crate::perf::{self, Perf};
 use crate::problem::{Problem, Workspace};
 use crate::run::RunState;
@@ -207,7 +208,7 @@ impl Gauntlet {
                 Ok(Some(s))
             }
             (Some(_), None) => {
-                fs::remove_file(&path)?;
+                fs::remove_file(&path).with_context(|| format!("deleting {}", show(&path)))?;
                 Ok(None)
             }
             (None, None) => Ok(None),
@@ -523,11 +524,11 @@ impl Gauntlet {
         self.last_tick = None;
         let path = self.ws.run_state_file();
         if path.exists() {
-            fs::remove_file(path)?;
+            fs::remove_file(&path).with_context(|| format!("deleting {}", show(&path)))?;
         }
         let dir = self.ws.run_dir(state.run);
         if delete_files && dir.exists() {
-            fs::remove_dir_all(dir)?;
+            fs::remove_dir_all(&dir).with_context(|| format!("deleting {}", show(&dir)))?;
             self.ws.write_rust_project();
         }
         Ok(())
@@ -562,7 +563,8 @@ impl Gauntlet {
             if self.db.in_progress().is_some_and(|r| r.id == n) {
                 bail!("run {n} is in progress");
             }
-            fs::remove_dir_all(self.ws.run_dir(n))?;
+            let dir = self.ws.run_dir(n);
+            fs::remove_dir_all(&dir).with_context(|| format!("deleting {}", show(&dir)))?;
         }
         self.ws.write_rust_project();
         Ok(())
@@ -591,7 +593,7 @@ impl Gauntlet {
         if now - self.last_save >= SAVE_EVERY
             && let Err(e) = self.save_run()
         {
-            tracing::warn!("saving run state: {e}");
+            tracing::warn!("{e:#}");
         }
     }
 
@@ -704,6 +706,33 @@ mod tests {
 
     fn load(s: &Scratch) -> Gauntlet {
         Gauntlet::with_workspace(Workspace::discover_in(&s.0).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_written_or_deleted_is_named() {
+        let s = sample("core-errors");
+        let mut g = load(&s);
+        let names = |result: Result<()>, path: &Path| {
+            let message = format!("{:#}", result.unwrap_err());
+            assert!(message.contains(&show(path)), "{message}");
+        };
+        // A directory where a file should go, on every platform and for root too.
+        let file = g.ws.attempt(g.problem(0));
+        fs::create_dir_all(&file).unwrap();
+        names(g.redo(0), &file);
+
+        let state = g.ws.run_state_file();
+        let aside = state.with_extension("json.tmp");
+        fs::create_dir_all(&aside).unwrap();
+        names(g.start_or_resume_run(None), &state);
+
+        fs::remove_dir(&aside).unwrap();
+        let mut g = load(&s);
+        fs::remove_file(&state).unwrap();
+        fs::create_dir(&state).unwrap();
+        names(g.delete_run().map(drop), &state);
+
+        names(g.clean_runs(&[9]), &g.ws.run_dir(9));
     }
 
     #[test]

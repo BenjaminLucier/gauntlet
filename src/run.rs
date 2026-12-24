@@ -17,9 +17,11 @@ use std::io;
 use std::path::Path;
 use std::time::Duration;
 
+use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::db::Run;
+use crate::dirs::show;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RunState {
@@ -105,13 +107,14 @@ impl RunState {
     }
 
     /// Write atomically (temp file + rename).
-    pub fn save(&self, path: &Path) -> io::Result<()> {
-        if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir)?;
-        }
+    pub fn save(&self, path: &Path) -> Result<()> {
+        let text = serde_json::to_string(self)?;
         let tmp = path.with_extension("json.tmp");
-        fs::write(&tmp, serde_json::to_string(self).map_err(io::Error::other)?)?;
-        fs::rename(tmp, path)
+        path.parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| fs::write(&tmp, text))
+            .and_then(|()| fs::rename(&tmp, path))
+            .with_context(|| format!("saving the run in {}", show(path)))
     }
 
     /// Charge `d` to the current problem, unless paused or done.
