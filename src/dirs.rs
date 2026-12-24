@@ -233,11 +233,11 @@ impl Fnv {
     }
 }
 
-/// Write `files` to `<root>/<key>` unless it's already there, and return that directory with a
-/// shared lock on `<root>/<key>.lock`: hold it while using the directory. Written to a temporary
-/// directory and renamed into place, so a crash or a second gauntlet starting at the same moment
-/// never leaves half a tree. Other keys' directories are removed, unless another gauntlet (another
-/// version) holds their lock.
+/// Write those of `files` missing from `<root>/<key>` (all of them the first time; a cache cleaner
+/// may take some later), and return that directory with a shared lock on `<root>/<key>.lock`: hold
+/// it while using the directory. Written to a temporary directory and renamed into place, so a
+/// crash or a second gauntlet starting at the same moment never leaves half a tree. Other keys'
+/// directories are removed, unless another gauntlet (another version) holds their lock.
 fn extract(files: &[(&Path, &[u8])], root: &Path, key: &str) -> io::Result<(PathBuf, File)> {
     let target = root.join(key);
     fs::create_dir_all(root)?;
@@ -245,27 +245,46 @@ fn extract(files: &[(&Path, &[u8])], root: &Path, key: &str) -> io::Result<(Path
     // does, so once this returns the directory is either whole or gone.
     let in_use = open_lock(&root.join(format!("{key}.lock")))?;
     fs4::FileExt::lock_shared(&in_use)?;
-    if !target.is_dir() {
+    let missing: Vec<_> = files
+        .iter()
+        .filter(|(rel, _)| !target.join(rel).exists())
+        .collect();
+    if !missing.is_empty() {
         let tmp = root.join(format!(".tmp-{key}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
-        let written = files.iter().try_for_each(|(rel, bytes)| {
+        let written = missing.iter().try_for_each(|(rel, bytes)| {
             let path = tmp.join(rel);
             if let Some(dir) = path.parent() {
                 fs::create_dir_all(dir)?;
             }
             fs::write(path, bytes)
         });
-        let renamed = written.and_then(|()| rename_dir(&tmp, &target));
-        if let Err(e) = renamed {
-            let _ = fs::remove_dir_all(&tmp);
-            // Another gauntlet got there first.
-            if !target.is_dir() {
-                return Err(e);
+        let placed = written.and_then(|()| {
+            if target.is_dir() {
+                restore(&missing, &tmp, &target)
+            } else {
+                rename_dir(&tmp, &target)
             }
+        });
+        let _ = fs::remove_dir_all(&tmp);
+        // Another gauntlet may have got there first.
+        if !missing.iter().all(|(rel, _)| target.join(rel).exists()) {
+            placed?;
         }
     }
     remove_other_keys(root, key);
     Ok((target, in_use))
+}
+
+/// Move `files` from `tmp` to their places in `target`, which has lost them.
+fn restore(files: &[&(&Path, &[u8])], tmp: &Path, target: &Path) -> io::Result<()> {
+    files.iter().try_for_each(|(rel, _)| {
+        let to = target.join(rel);
+        if let Some(dir) = to.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        fs::rename(tmp.join(rel), to)
+    })
 }
 
 /// Rename the directory `from` to `to`. Windows refuses while anything has a file in `from` open,
@@ -578,6 +597,15 @@ mod tests {
         let (_, again) = extract(&v1, &root, &key1).unwrap();
         assert_eq!(fs::read_to_string(dir.join("top.txt")).unwrap(), "edited");
         drop(again);
+
+        // Files a cache cleaner removed come back; the others are still left alone.
+        fs::remove_dir_all(dir.join("01_a")).unwrap();
+        drop(extract(&v1, &root, &key1).unwrap());
+        assert_eq!(
+            fs::read_to_string(dir.join("01_a/section.toml")).unwrap(),
+            "title = \"A\"\n"
+        );
+        assert_eq!(fs::read_to_string(dir.join("top.txt")).unwrap(), "edited");
 
         // New content: a new key. The old one is still in use (held1), so it stays, and so does
         // someone else's extraction in progress.
