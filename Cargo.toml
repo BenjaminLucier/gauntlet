@@ -65,7 +65,7 @@ tui-tree-widget = "0.24.1"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.191"
 # The version crossterm depends on.
-signal-hook = { version = "0.3.18", default-features = false }
+signal-hook = { version = "0.4.6", default-features = false }
 
 # The tests of the signals drive gauntlet through a pseudo-terminal.
 [target.'cfg(unix)'.dev-dependencies]
